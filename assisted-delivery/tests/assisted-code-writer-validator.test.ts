@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
-import { ASSISTED_CONTRACT_VERSION } from "../src/assisted-contracts.js";
+import { ASSISTED_CONTRACT_VERSION, SECRET_LITERAL } from "../src/assisted-contracts.js";
 import { applyCodeReviewFixes } from "../src/apply-code-review-fixes.js";
 import { countLines } from "../src/index-code-review-sources.js";
 import { snapshotFluentProject } from "../src/snapshot-fluent-project.js";
@@ -367,7 +367,37 @@ test("build runs must cite stories and design decisions that exist", () => {
   unknownStory.storyCoverage = [{ storyId: "ST-9.9", status: "blocked", note: "x" }];
   assert.throws(() => validateAssistedCodeImplementationFile(write(unknownStory)), /'ST-9.9' is not in the story package/);
 
+  // ATF tests implement only test-plan scenarios flagged as ATF candidates, and need the plan.
+  const planPath = join(reports, "test-plan-v001.json");
+  writeFileSync(planPath, JSON.stringify({ scenarios: [
+    { id: "TS-01", atf: { candidate: true, reason: "Server-side rule." } },
+    { id: "TS-02", atf: { candidate: false, reason: "Email content." } },
+  ] }));
+  const withTest = (scenarioId: string, withPlan = true) => {
+    const value: any = make();
+    value.changes[0].implements.push({ kind: "test_scenario", id: scenarioId });
+    if (withPlan) value.inputs.testPlan = { path: planPath };
+    return value;
+  };
+  assert.doesNotThrow(() => validateAssistedCodeImplementationFile(write(withTest("TS-01"))));
+  assert.throws(() => validateAssistedCodeImplementationFile(write(withTest("TS-02"))), /does not flag as an ATF candidate/);
+  assert.throws(() => validateAssistedCodeImplementationFile(write(withTest("TS-01", false))), /need the test plan as an input/);
+
+  // Never a literal credential in delivered code.
+  const leaky = make();
+  mkdirSync(join(project, "src", "fluent"), { recursive: true });
+  writeFileSync(tablePath, "const apiKey = 'k3yV4lueThatIsReal';");
+  assert.throws(() => validateAssistedCodeImplementationFile(write(leaky)), /holds a literal secret/);
+  writeFileSync(tablePath, "const apiKey = gs.getProperty('x_app.api_key');");
+
   assert.equal(countLines(FIXTURE_SCRIPT), 7);
+});
+
+test("a dependency named password with a version is not a secret", () => {
+  assert.equal(SECRET_LITERAL.test('"password": "^4.0.1"'), false);
+  assert.equal(SECRET_LITERAL.test('"apiKey": ">=2.10.3"'), false);
+  assert.equal(SECRET_LITERAL.test("password = 'Hunter2Secret'"), true);
+  assert.equal(SECRET_LITERAL.test("var token = 'ghp_abcdefghijklmnop1234'"), true);
 });
 
 test("a multi-script background run with a README validates", () => {

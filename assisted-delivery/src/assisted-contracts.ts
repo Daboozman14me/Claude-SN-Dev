@@ -2808,9 +2808,10 @@ export const codeReviewFindingSchema = z
 
 // Replaces a secret's value wherever a finding would otherwise copy it.
 export const SECRET_MASK = "[secret masked]";
-// Literal credentials in code: a password/key/token assigned a quoted value, or a well-known key prefix.
+// Literal credentials in code: a password/key/token assigned a quoted value (not a version number such
+// as a dependency named "password": "^4.0.1"), or a well-known key prefix.
 export const SECRET_LITERAL =
-  /\b(password|passwd|api[_-]?key|apikey|client[_-]?secret|access[_-]?token|auth[_-]?token)\b["']?\s*[:=]\s*["'`](?!\[secret masked\])[^"'`\s]{6,}["'`]|\b(sk_live_|sk_test_|ghp_|gho_|xox[bp]-|AKIA)[A-Za-z0-9_-]{8,}/i;
+  /\b(password|passwd|api[_-]?key|apikey|client[_-]?secret|access[_-]?token|auth[_-]?token)\b["']?\s*[:=]\s*["'`](?!\[secret masked\])(?![\^~><=]*\d+(\.\d+)+)[^"'`\s]{6,}["'`]|\b(sk_live_|sk_test_|ghp_|gho_|xox[bp]-|AKIA)[A-Za-z0-9_-]{8,}/i;
 
 export const codeReviewPackageSchema = z
   .object({
@@ -3007,6 +3008,8 @@ export const CODE_IMPLEMENTATION_REFERENCE_KINDS = [
   "acceptance_criterion",
   "design_decision",
   "finding",
+  // An ATF test written for a test-plan scenario flagged as an ATF candidate.
+  "test_scenario",
 ] as const;
 export const CODE_IMPLEMENTATION_CHANGE_ACTIONS = [
   "created",
@@ -3412,6 +3415,9 @@ export const codeImplementationPackageSchema = z
       }
       if (workOrder.changeSource.kind === "stories" && referenceKinds.has("request")) {
         issue(["changes"], "Story-driven output cites stories or design decisions, not a request.");
+      }
+      if (referenceKinds.has("test_scenario") && !value.inputs.testPlan) {
+        issue(["inputs", "testPlan"], "ATF tests that implement test scenarios need the test plan as an input.");
       }
       const covered = new Set(value.storyCoverage.map((entry) => entry.storyId));
       for (const storyId of value.requestedStoryIds) {
