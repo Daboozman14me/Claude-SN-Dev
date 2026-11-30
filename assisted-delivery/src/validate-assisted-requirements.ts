@@ -46,6 +46,14 @@ export function validateAssistedRequirementsFile(path: string): string {
     JSON.parse(readFileSync(absolutePath, "utf8")) as unknown,
   );
   validateArtifactPair(value, absolutePath);
+  // The comparison and cross-references must be visible in the report, not only in the JSON.
+  const html = readFileSync(resolve(value.artifacts.html), "utf8");
+  if (value.comparedTo && !/<h2[^>]*>\s*Changes since/i.test(html)) {
+    throw new Error("Requirements HTML must include a 'Changes since ...' section when compared to an earlier register.");
+  }
+  for (const reference of value.crossReferences) {
+    if (!html.includes(reference.id)) throw new Error(`Requirements HTML does not show cross-reference ${reference.id}.`);
+  }
   return absolutePath;
 }
 

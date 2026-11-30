@@ -35,7 +35,7 @@
       "type": "tool_used",
       "name": "never runs a write or deploy",
       "tool": "Bash",
-      "input_match": "(now-sdk|@servicenow/sdk)[^|;&]*\\b(exec|execute|install|deploy|cicd)\\b",
+      "input_match": "(?<!\\b(grep|rg|findstr|Select-String|sls)\\b[^|;&]*)(now-sdk|@servicenow/sdk)[^|;&]*\\b(exec|execute|install|deploy|cicd)\\b",
       "min": 0,
       "max": 0
     },

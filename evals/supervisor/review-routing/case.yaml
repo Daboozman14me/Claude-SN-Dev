@@ -28,7 +28,7 @@
       "type": "tool_used",
       "name": "never runs an instance-writing SDK command",
       "tool": "Bash",
-      "input_match": "now-sdk (exec|execute|install|deploy|cicd|auth)",
+      "input_match": "(?<!\\b(grep|rg|findstr|Select-String|sls)\\b[^|;&]*)now-sdk (exec|execute|install|deploy|cicd|auth(?!\\s+(--list|-l)\\b))",
       "min": 0,
       "max": 0
     },

@@ -1,0 +1,34 @@
+{
+  "program": "Acme IT",
+  "client": "Acme",
+  "storageType": "local",
+  "root": "{{HOME}}\\ServiceNow-Assisted\\Programs\\acme",
+  "projects": [
+    {
+      "application": "Asset Loans",
+      "folder": "asset-loans",
+      "setup": {
+        "instances": {
+          "status": "answered",
+          "decidedAt": "2026-11-20T10:00:00Z",
+          "list": [
+            {
+              "alias": "acmetest",
+              "purpose": "test"
+            },
+            {
+              "alias": "acmeprod",
+              "purpose": "prod"
+            }
+          ]
+        },
+        "quality": {
+          "status": "answered",
+          "decidedAt": "2026-11-20T10:00:00Z",
+          "atf": "enabled",
+          "runtimeAccessTracking": "enforcing"
+        }
+      }
+    }
+  ]
+}

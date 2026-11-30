@@ -13,6 +13,7 @@ import {
   validateAssistedCodeReviewFile,
 } from "../src/validate-assisted-code-review.js";
 import { FIXTURE_SCRIPT, codeReviewPackage } from "./code-review-fixtures.js";
+import { SECRET_MASK, codeReviewPackageSchema } from "../src/assisted-contracts.js";
 
 const FIXTURE_HTML = `<!DOCTYPE html>
 <html><head><title>Code Review: Fixture App</title></head><body>
@@ -185,4 +186,34 @@ test("drift checker can limit itself to approved findings", () => {
   assert.equal(checkCodeReviewDrift(jsonPath, { approvedOnly: true }).results.length, 0);
   recordCodeReviewDecision(jsonPath, { findingIds: ["F-001"], status: "approved" });
   assert.equal(checkCodeReviewDrift(jsonPath, { approvedOnly: true }).results.length, 1);
+});
+
+test("a secret in a finding must be masked and left to a manual fix", () => {
+  const { jsonPath } = writeReview();
+  const leak = JSON.parse(readFileSync(jsonPath, "utf8"));
+  leak.findings[0].currentCode = "var apiKey = 'sk_live_51HxAbCdEfGh';";
+  assert.throws(() => codeReviewPackageSchema.parse(leak), /holds a secret value/);
+  const masked = structuredClone(leak);
+  masked.findings[0].currentCode = `var apiKey = '${SECRET_MASK}';`;
+  assert.throws(() => codeReviewPackageSchema.parse(masked), /must be marked manualFix/);
+  masked.findings[0].manualFix = { reason: "Move the key into a connection and credential alias." };
+  assert.throws(() => codeReviewPackageSchema.parse(masked), /suggestedCode must be null/);
+  masked.findings[0].suggestedCode = null;
+  assert.doesNotThrow(() => codeReviewPackageSchema.parse(masked));
+  assert.doesNotThrow(() => codeReviewPackageSchema.parse({ ...leak, findings: [{ ...leak.findings[0], currentCode: "var key = gs.getProperty('x_app.api_key');" }] }), "reading a property is not a secret");
+});
+
+test("team-standard findings need the standards file and stay at most medium unless the rule says otherwise", () => {
+  const { jsonPath } = writeReview();
+  const value = JSON.parse(readFileSync(jsonPath, "utf8"));
+  value.findings[0].teamStandard = { rule: "TS-04: every script include starts with a header comment." };
+  assert.throws(() => codeReviewPackageSchema.parse(value), /records no teamStandards file/);
+  value.teamStandards = { path: "C:/team/standards.md", sha256: "a".repeat(64) };
+  value.findings[0].severity = "high";
+  assert.throws(() => codeReviewPackageSchema.parse(value), /at most medium/);
+  value.findings[0].teamStandard.statedSeverity = "high";
+  assert.doesNotThrow(() => codeReviewPackageSchema.parse(value), "the standard itself rates it high");
+  value.findings[0].severity = "medium";
+  value.findings[0].teamStandard = { rule: "TS-04" };
+  assert.doesNotThrow(() => codeReviewPackageSchema.parse(value));
 });

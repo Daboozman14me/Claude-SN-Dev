@@ -394,6 +394,49 @@ test("requirements extraction validates a well-formed register", () => {
   assert.equal(parsed.requirements[0]?.priority, "medium");
 });
 
+test("cross-references link possible duplicates and raise conflicts as questions, never merging", () => {
+  const value = requirementsPackage() as any;
+  value.requirements.push({ ...value.requirements[0], id: "req-2", title: "Reviewer queue (notes)" });
+  value.crossReferences = [{ id: "XR-01", kind: "possible_duplicate", requirementIds: ["req-1", "req-2"], note: "Same queue in the SOW and the 11/12 notes." }];
+  assert.equal(requirementsExtractionPackageSchema.parse(value).requirements.length, 2, "both entries stay");
+  const conflict = structuredClone(value);
+  conflict.crossReferences[0].kind = "conflict";
+  assert.throws(() => requirementsExtractionPackageSchema.parse(conflict), /must be raised as an open question/);
+  conflict.questions = [{ id: "Q-01", text: "SOW says 3 approval levels; the 11/12 notes say 2. Which is right?", citationIds: [] }];
+  conflict.crossReferences[0].questionId = "Q-01";
+  assert.doesNotThrow(() => requirementsExtractionPackageSchema.parse(conflict));
+  const unknown = structuredClone(value);
+  unknown.crossReferences[0].requirementIds = ["req-1", "req-9"];
+  assert.throws(() => requirementsExtractionPackageSchema.parse(unknown), /unknown requirement 'req-9'/);
+});
+
+test("every document yields a requirement or is listed as having none", () => {
+  const value = requirementsPackage() as any;
+  const extra = { ...value.documents[0], id: "doc-appendix", title: "Appendix C", sourcePath: "C:/inputs/appendix.md", units: [{ ...value.documents[0].units[0], location: { kind: "file", path: "C:/inputs/appendix.md" } }] };
+  value.documents.push(extra);
+  value.sourceInventory = [...value.sourceInventory, { ...value.sourceInventory[0], path: "C:/inputs/appendix.md" }];
+  value.noRequirementsFound = [];
+  assert.throws(() => requirementsExtractionPackageSchema.parse(value), /'Appendix C' \(doc-appendix\) yielded no requirement/);
+  value.noRequirementsFound = [{ documentId: "doc-appendix", reason: "Pricing tables only; no obligations on the solution." }];
+  assert.doesNotThrow(() => requirementsExtractionPackageSchema.parse(value));
+});
+
+test("a register compared to an earlier one lists what changed", () => {
+  const value = requirementsPackage() as any;
+  value.comparedTo = { path: "C:/artifacts/requirements-extraction-v001.json", packageId: "requirements-000" };
+  assert.throws(() => requirementsExtractionPackageSchema.parse(value), /lists its changes/);
+  value.changes = [
+    { kind: "added", requirementId: "req-1", note: "New in the revised SOW §4.2." },
+    { kind: "removed", previousRequirementId: "req-7", note: "Dropped from the revised SOW." },
+  ];
+  assert.doesNotThrow(() => requirementsExtractionPackageSchema.parse(value));
+  value.changes.push({ kind: "reworded", requirementId: "req-1", note: "No earlier ID." });
+  assert.throws(() => requirementsExtractionPackageSchema.parse(value), /names the earlier requirement/);
+  const orphan = requirementsPackage() as any;
+  orphan.changes = [];
+  assert.throws(() => requirementsExtractionPackageSchema.parse(orphan), /comparedTo/);
+});
+
 test("requirements extraction rejects duplicate requirement IDs", () => {
   const duplicateId = requirementsPackage();
   const requirements = duplicateId.requirements as Array<

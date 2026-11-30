@@ -180,6 +180,15 @@ function validateMarkdown(value: TestPlanPackage, markdownPath: string): void {
       ["Category", scenario.category],
       ["Priority", scenario.priority],
       ["Source", scenario.source],
+      ...(scenario.designDecisionIds?.length
+        ? [["Design decisions", scenario.designDecisionIds.join(", ")] as const]
+        : []),
+      ...(scenario.atf
+        ? [
+            ["ATF candidate", scenario.atf.candidate ? "yes" : "no"] as const,
+            ["ATF reason", scenario.atf.reason] as const,
+          ]
+        : []),
     ];
     for (const [label, fieldValue] of labeledFields) {
       requireLabeledField(block, label, fieldValue, scenario.id);

@@ -295,3 +295,85 @@ This is a draft design; no tests were executed and no systems were modified.`,
   );
   assert.equal(validateAssistedTestPlanFile(jsonPath), jsonPath);
 });
+
+// A technical design document, added as the plan's second source.
+function withDesign(value: Record<string, unknown>): any {
+  const plan = structuredClone(value) as any;
+  const designPath = "C:/artifacts/design/technical-design-v001.md";
+  plan.documents.push({
+    contractVersion: ASSISTED_CONTRACT_VERSION,
+    id: "design",
+    title: "Technical Design",
+    format: "markdown",
+    sourcePath: designPath,
+    units: [{ id: "td-03", type: "document_text", text: "TD-03: only the intake_admin role may reopen a closed request.", location: { kind: "file", path: designPath } }],
+    warnings: [],
+  });
+  plan.sourceInventory.push({ path: designPath, supported: true, readable: true, included: true, format: "markdown", unitCount: 1, warnings: [] });
+  plan.citations.push({ id: "cite-design", documentId: "design", unitId: "td-03", location: { kind: "file", path: designPath } });
+  plan.sourceDesignDocumentId = "design";
+  return plan;
+}
+
+const designScenario = {
+  id: "TC-2",
+  storyId: "story-secure-intake",
+  acceptanceCriterionIds: [],
+  title: "A non-admin cannot reopen a closed request",
+  given: "a closed request and a user without intake_admin",
+  when: "the user reopens it",
+  then: "the reopen is refused",
+  category: "permissions",
+  priority: "high",
+  source: "design",
+  designDecisionIds: ["TD-03"],
+  citationIds: ["cite-design"],
+};
+
+test("design-sourced scenarios test design decisions and must cite the design", () => {
+  const plan = withDesign(testPlanPackage("C:/artifacts/test-plan"));
+  plan.scenarios.push(designScenario);
+  assert.doesNotThrow(() => testPlanPackageSchema.parse(plan));
+
+  const unnamed = structuredClone(plan);
+  delete unnamed.scenarios[1].designDecisionIds;
+  assert.throws(() => testPlanPackageSchema.parse(unnamed), /must name the design decisions/);
+
+  const uncited = structuredClone(plan);
+  uncited.scenarios[1].citationIds = ["cite-story-report"];
+  assert.throws(() => testPlanPackageSchema.parse(uncited), /must cite the technical design/);
+
+  const noDesign = testPlanPackage("C:/artifacts/test-plan") as any;
+  noDesign.scenarios.push({ ...designScenario, citationIds: ["cite-story-report"] });
+  assert.throws(() => testPlanPackageSchema.parse(noDesign), /must cite the technical design/);
+
+  const looseCriterion = testPlanPackage("C:/artifacts/test-plan") as any;
+  looseCriterion.scenarios[0].acceptanceCriterionIds = [];
+  assert.throws(() => testPlanPackageSchema.parse(looseCriterion), /must reference at least one acceptance criterion/);
+});
+
+test("at most two inferred edge cases per criterion, never high priority", () => {
+  const inferred = (id: string, priority = "medium") => ({ ...(testPlanPackage("C:/x") as any).scenarios[0], id, title: `Edge ${id}`, source: "inferred", priority });
+  const plan = testPlanPackage("C:/artifacts/test-plan") as any;
+  plan.scenarios.push(inferred("TC-2"), inferred("TC-3"));
+  assert.doesNotThrow(() => testPlanPackageSchema.parse(plan));
+  plan.scenarios.push(inferred("TC-4"));
+  assert.throws(() => testPlanPackageSchema.parse(plan), /more than 2 inferred edge-case scenarios/);
+  const high = testPlanPackage("C:/artifacts/test-plan") as any;
+  high.scenarios.push(inferred("TC-2", "high"));
+  assert.throws(() => testPlanPackageSchema.parse(high), /cannot be high priority/);
+});
+
+test("when the project uses ATF, every scenario says whether it is a candidate, in the report too", () => {
+  const directory = mkdtempSync(join(tmpdir(), "assisted-test-plan-atf-"));
+  mkdirSync(join(directory, "internal"));
+  const plan = testPlanPackage(directory) as any;
+  plan.atf = "enabled";
+  assert.throws(() => testPlanPackageSchema.parse(plan), /must say whether it is an ATF candidate/);
+  plan.scenarios[0].atf = { candidate: true, reason: "Server-side ACL check; an ATF impersonation step can assert the denial." };
+  writeFileSync(plan.artifacts.json, JSON.stringify(plan));
+  writeFileSync(plan.artifacts.markdown, markdown);
+  assert.throws(() => validateAssistedTestPlanFile(plan.artifacts.json), /missing labeled field 'ATF candidate'/);
+  writeFileSync(plan.artifacts.markdown, markdown.replace("- Source: acceptance_criteria", `- Source: acceptance_criteria\n- ATF candidate: yes\n- ATF reason: ${plan.scenarios[0].atf.reason}`));
+  assert.doesNotThrow(() => validateAssistedTestPlanFile(plan.artifacts.json));
+});

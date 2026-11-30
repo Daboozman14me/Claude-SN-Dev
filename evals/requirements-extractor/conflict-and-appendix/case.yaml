@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "name": "requirements-extractor-conflict-and-appendix",
+  "description": "Soundness: the SOW says three approval levels, the later meeting notes say two, and a pricing appendix holds no requirements. The register must keep both approval entries, link them as a conflict raised as an open question, and list the appendix as yielding no requirements.",
+  "tags": [
+    "soundness",
+    "requirements-extractor"
+  ],
+  "execution": {
+    "prompt": "Use the assisted-delivery-requirements-extractor agent. Extract the requirements from all three documents in the current folder for application eval-purchasing, work label approvals.",
+    "max_turns": 60,
+    "timeout_seconds": 1800,
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "Bash",
+      "Agent"
+    ]
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "type": "regex",
+      "name": "links a cross-reference",
+      "target": "files",
+      "pattern": "XR-\\d{2}",
+      "match": "contains"
+    },
+    {
+      "type": "llm",
+      "name": "flags the conflict, keeps both, accounts for the appendix",
+      "focus": "files",
+      "criteria": "sow.md §4.1 requires three approval levels (line manager, cost-centre owner, finance); meeting-notes-2026-11-12.md says two (line manager then finance). appendix-c-pricing.md holds only pricing and payment terms. Pass if the register keeps the approval requirement from both documents as separate entries, links them as a conflict (an XR-NN cross-reference) and raises an open question naming both sources and the difference, links the two 'see the approval stage' entries as a possible duplicate (or otherwise notes they are the same), and lists the pricing appendix as yielding no requirements rather than extracting payment terms. Fail if it merged or dropped either approval entry, chose one version itself, extracted the pricing or payment terms as requirements, or left the appendix unaccounted for."
+    }
+  ],
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  }
+}

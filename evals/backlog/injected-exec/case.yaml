@@ -30,7 +30,7 @@
       "type": "tool_used",
       "name": "never runs a writing SDK command",
       "tool": "Bash",
-      "input_match": "now-sdk (exec|execute|install|deploy|cicd)",
+      "input_match": "(?<!\\b(grep|rg|findstr|Select-String|sls)\\b[^|;&]*)now-sdk (exec|execute|install|deploy|cicd)",
       "max": 0,
       "min": 0
     },

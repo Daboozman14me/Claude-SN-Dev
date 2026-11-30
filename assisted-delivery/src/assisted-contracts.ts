@@ -1435,13 +1435,16 @@ const testPlanSourceStorySchema = z
   })
   .strict();
 
+// At most this many inferred edge-case scenarios per acceptance criterion.
+export const MAX_INFERRED_SCENARIOS_PER_CRITERION = 2;
+
 export const testScenarioSchema = z
   .object({
     id: z.string().min(1).max(200),
     storyId: z.string().min(1).max(200),
+    // Required except for design-sourced scenarios, which test a design decision the criteria do not state.
     acceptanceCriterionIds: z
       .array(z.string().min(1).max(200))
-      .min(1)
       .max(100),
     title: z.string().min(1).max(1_000),
     given: z.string().min(1).max(10_000),
@@ -1449,7 +1452,14 @@ export const testScenarioSchema = z
     then: z.string().min(1).max(10_000),
     category: z.enum(TEST_SCENARIO_CATEGORIES),
     priority: z.enum(["high", "medium", "low"]),
-    source: z.enum(["acceptance_criteria", "inferred"]),
+    source: z.enum(["acceptance_criteria", "inferred", "design"]),
+    // Technical design decision IDs (TD-NN) a design-sourced scenario tests.
+    designDecisionIds: z.array(z.string().min(1).max(200)).max(50).optional(),
+    // Whether the scenario suits ServiceNow's Automated Test Framework, when the project uses ATF.
+    atf: z
+      .object({ candidate: z.boolean(), reason: z.string().min(1).max(1_000) })
+      .strict()
+      .optional(),
     citationIds: z.array(z.string().min(1).max(200)).min(1).max(100),
   })
   .strict();
@@ -1486,6 +1496,10 @@ export const testPlanPackageSchema = z
     title: z.string().min(1).max(500),
     application: z.string().min(1).max(500),
     sourceStoryDocumentId: z.string().min(1).max(200),
+    // The technical design used as a second source, when one was supplied.
+    sourceDesignDocumentId: z.string().min(1).max(200).optional(),
+    // From the project setup: when "enabled", every scenario says whether it is an ATF candidate.
+    atf: z.enum(["enabled", "deferred", "unknown"]).optional(),
     artifacts: testPlanArtifactSchema,
     sourceInventory: z.array(ingestedFileInventorySchema).min(1),
     documents: z.array(normalizedInputDocumentSchema).min(1),
@@ -1585,6 +1599,22 @@ export const testPlanPackageSchema = z
     const scenarioIds = new Set<string>();
     const coveredStories = new Set<string>();
     const coveredCriteria = new Set<string>();
+    const inferredPerCriterion = new Map<string, number>();
+    const designCitationIds = new Set(
+      value.citations
+        .filter((citation) => citation.documentId === value.sourceDesignDocumentId)
+        .map((citation) => citation.id),
+    );
+    if (
+      value.sourceDesignDocumentId &&
+      !value.documents.some((document) => document.id === value.sourceDesignDocumentId)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["sourceDesignDocumentId"],
+        message: "Test plan sourceDesignDocumentId must identify an included document.",
+      });
+    }
     for (const scenario of value.scenarios) {
       if (scenarioIds.has(scenario.id)) {
         context.addIssue({
@@ -1631,6 +1661,7 @@ export const testPlanPackageSchema = z
         }
       }
       if (
+        scenario.source !== "design" &&
         !scenario.citationIds.some((citationId) =>
           sourceCitationIds.has(citationId),
         )
@@ -1639,6 +1670,56 @@ export const testPlanPackageSchema = z
           code: "custom",
           path: ["scenarios", scenario.id, "citationIds"],
           message: `Scenario '${scenario.id}' must cite the source Story document.`,
+        });
+      }
+      if (scenario.source !== "design" && scenario.acceptanceCriterionIds.length === 0) {
+        context.addIssue({
+          code: "custom",
+          path: ["scenarios", scenario.id, "acceptanceCriterionIds"],
+          message: `Scenario '${scenario.id}' must reference at least one acceptance criterion (only design-sourced scenarios may test a design decision alone).`,
+        });
+      }
+      if (scenario.source === "design") {
+        if (!value.sourceDesignDocumentId || !scenario.citationIds.some((id) => designCitationIds.has(id))) {
+          context.addIssue({
+            code: "custom",
+            path: ["scenarios", scenario.id, "citationIds"],
+            message: `Design-sourced scenario '${scenario.id}' must cite the technical design (sourceDesignDocumentId).`,
+          });
+        }
+        if (!scenario.designDecisionIds || scenario.designDecisionIds.length === 0) {
+          context.addIssue({
+            code: "custom",
+            path: ["scenarios", scenario.id, "designDecisionIds"],
+            message: `Design-sourced scenario '${scenario.id}' must name the design decisions (TD-NN) it tests.`,
+          });
+        }
+      }
+      if (scenario.source === "inferred") {
+        if (scenario.priority === "high") {
+          context.addIssue({
+            code: "custom",
+            path: ["scenarios", scenario.id, "priority"],
+            message: `Inferred scenario '${scenario.id}' cannot be high priority.`,
+          });
+        }
+        for (const criterionId of scenario.acceptanceCriterionIds) {
+          const count = (inferredPerCriterion.get(criterionId) ?? 0) + 1;
+          inferredPerCriterion.set(criterionId, count);
+          if (count === MAX_INFERRED_SCENARIOS_PER_CRITERION + 1) {
+            context.addIssue({
+              code: "custom",
+              path: ["scenarios", scenario.id, "acceptanceCriterionIds"],
+              message: `Criterion '${criterionId}' has more than ${MAX_INFERRED_SCENARIOS_PER_CRITERION} inferred edge-case scenarios.`,
+            });
+          }
+        }
+      }
+      if (value.atf === "enabled" && !scenario.atf) {
+        context.addIssue({
+          code: "custom",
+          path: ["scenarios", scenario.id, "atf"],
+          message: `The project uses ATF, so scenario '${scenario.id}' must say whether it is an ATF candidate and why.`,
         });
       }
     }
@@ -1797,8 +1878,78 @@ export const requirementsExtractionPackageSchema = z
     assumptions: z.array(observationSchema).default([]),
     questions: z.array(observationSchema).default([]),
     warnings: z.array(z.string().min(1).max(5_000)).default([]),
+    // The same requirement in two places, or two places that disagree. Entries are never merged; a
+    // conflict is also raised as an open question.
+    crossReferences: z
+      .array(
+        z
+          .object({
+            id: z.string().regex(/^XR-[0-9]{2,}$/),
+            kind: z.enum(["possible_duplicate", "conflict"]),
+            requirementIds: z.array(z.string().min(1).max(200)).min(2).max(20),
+            note: z.string().min(1).max(2_000),
+            questionId: z.string().min(1).max(200).optional(),
+          })
+          .strict(),
+      )
+      .max(1_000)
+      .default([]),
+    // Every included document either yields a requirement or is listed here with why (newer registers).
+    noRequirementsFound: z
+      .array(z.object({ documentId: z.string().min(1).max(200), reason: z.string().min(1).max(2_000) }).strict())
+      .max(1_000)
+      .optional(),
+    // When an earlier register exists for the same work: what changed since it.
+    comparedTo: z.object({ path: filePathSchema, packageId: z.string().min(1).max(200) }).strict().optional(),
+    changes: z
+      .array(
+        z
+          .object({
+            kind: z.enum(["added", "removed", "reworded"]),
+            requirementId: z.string().min(1).max(200).optional(),
+            previousRequirementId: z.string().min(1).max(200).optional(),
+            note: z.string().min(1).max(2_000),
+          })
+          .strict(),
+      )
+      .max(5_000)
+      .optional(),
   })
   .strict()
+  .superRefine((value, context) => {
+    const issue = (path: (string | number)[], message: string): void => context.addIssue({ code: "custom", path, message });
+    const known = new Set(value.requirements.map((requirement) => requirement.id));
+    const questionIds = new Set(value.questions.map((question) => question.id));
+    for (const reference of value.crossReferences) {
+      if (new Set(reference.requirementIds).size !== reference.requirementIds.length) issue(["crossReferences", reference.id], `${reference.id} lists a requirement twice.`);
+      for (const id of reference.requirementIds) {
+        if (!known.has(id)) issue(["crossReferences", reference.id], `${reference.id} references unknown requirement '${id}'.`);
+      }
+      if (reference.kind === "conflict" && (!reference.questionId || !questionIds.has(reference.questionId))) {
+        issue(["crossReferences", reference.id, "questionId"], `Conflict ${reference.id} must be raised as an open question (questionId).`);
+      }
+    }
+    if (value.noRequirementsFound) {
+      const citationDocument = new Map(value.citations.map((citation) => [citation.id, citation.documentId]));
+      const yielding = new Set(value.requirements.flatMap((requirement) => requirement.citationIds.map((id) => citationDocument.get(id))));
+      const listed = new Set(value.noRequirementsFound.map((entry) => entry.documentId));
+      for (const document of value.documents) {
+        if (!yielding.has(document.id) && !listed.has(document.id)) {
+          issue(["noRequirementsFound"], `Document '${document.title}' (${document.id}) yielded no requirement and is not listed in noRequirementsFound.`);
+        }
+      }
+    }
+    if (value.comparedTo && !value.changes) issue(["changes"], "A register compared to an earlier one lists its changes (an empty list means none).");
+    if (value.changes && !value.comparedTo) issue(["comparedTo"], "Changes need the earlier register they are measured against (comparedTo).");
+    (value.changes ?? []).forEach((change, index) => {
+      if (change.kind !== "removed" && (!change.requirementId || !known.has(change.requirementId))) {
+        issue(["changes", index, "requirementId"], `An ${change.kind} change names the current requirement it concerns.`);
+      }
+      if (change.kind !== "added" && !change.previousRequirementId) {
+        issue(["changes", index, "previousRequirementId"], `A ${change.kind} change names the earlier requirement it concerns.`);
+      }
+    });
+  })
   .superRefine((value, context) => {
     validateSourceInventory(value.sourceInventory, value.documents, context);
     validateDocumentsAndCitations(value.documents, value.citations, context);
@@ -2642,8 +2793,24 @@ export const codeReviewFindingSchema = z
       })
       .strict(),
     decision: codeReviewDecisionSchema,
+    // A finding the automated fixer must not apply (for example a secret, masked in currentCode).
+    manualFix: z.object({ reason: z.string().min(1).max(2_000) }).strict().optional(),
+    // A finding held to the project's own standards file rather than ServiceNow's published guidance.
+    teamStandard: z
+      .object({
+        rule: z.string().min(1).max(2_000),
+        statedSeverity: z.enum(CODE_REVIEW_SEVERITIES).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
+
+// Replaces a secret's value wherever a finding would otherwise copy it.
+export const SECRET_MASK = "[secret masked]";
+// Literal credentials in code: a password/key/token assigned a quoted value, or a well-known key prefix.
+export const SECRET_LITERAL =
+  /\b(password|passwd|api[_-]?key|apikey|client[_-]?secret|access[_-]?token|auth[_-]?token)\b["']?\s*[:=]\s*["'`](?!\[secret masked\])[^"'`\s]{6,}["'`]|\b(sk_live_|sk_test_|ghp_|gho_|xox[bp]-|AKIA)[A-Za-z0-9_-]{8,}/i;
 
 export const codeReviewPackageSchema = z
   .object({
@@ -2687,11 +2854,40 @@ export const codeReviewPackageSchema = z
       })
       .strict()
       .optional(),
+    // The project's own coding standards, when it has a file of them.
+    teamStandards: z
+      .object({ path: filePathSchema.max(4_096), sha256: z.string().regex(/^[0-9a-f]{64}$/) })
+      .strict()
+      .optional(),
     assumptions: z.array(observationSchema).default([]),
     limitations: z.array(observationSchema).default([]),
     warnings: z.array(z.string().min(1)).default([]),
   })
   .strict()
+  .superRefine((value, context) => {
+    value.findings.forEach((finding, index) => {
+      const issue = (field: string, message: string): void =>
+        context.addIssue({ code: "custom", path: ["findings", index, field], message });
+      for (const [field, text] of [["currentCode", finding.currentCode], ["suggestedCode", finding.suggestedCode ?? ""], ["rationale", finding.rationale]] as const) {
+        if (SECRET_LITERAL.test(text)) issue(field, `Finding '${finding.id}' ${field} holds a secret value; replace it with ${SECRET_MASK} and mark the finding manualFix.`);
+      }
+      if (finding.currentCode.includes(SECRET_MASK) && !finding.manualFix) {
+        issue("manualFix", `Finding '${finding.id}' masks a secret, so it must be marked manualFix (the fixer cannot match masked code).`);
+      }
+      if (finding.manualFix && finding.suggestedCode !== null) {
+        issue("suggestedCode", `Finding '${finding.id}' is a manual fix, so suggestedCode must be null; describe the fix in the rationale.`);
+      }
+      if (finding.teamStandard) {
+        if (!value.teamStandards) issue("teamStandard", `Finding '${finding.id}' cites a team standard, but the review records no teamStandards file.`);
+        const allowed = finding.teamStandard.statedSeverity
+          ? [finding.teamStandard.statedSeverity]
+          : ["medium", "low", "info"];
+        if (!allowed.includes(finding.severity)) {
+          issue("severity", `Team-standard finding '${finding.id}' is '${finding.severity}'; without a severity stated in the standard it is at most medium.`);
+        }
+      }
+    });
+  })
   .superRefine((value, context) => {
     const sources = new Map<string, z.infer<typeof codeReviewSourceSchema>>();
     value.reviewedSources.forEach((source, index) => {

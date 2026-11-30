@@ -60,6 +60,10 @@ export function applyCodeReviewFixes(
       results.push({ ...base, outcome: "skipped_not_approved", detail: `Decision is '${finding.decision.status}'.` });
       continue;
     }
+    if (finding.manualFix) {
+      results.push({ ...base, outcome: "skipped_no_change", detail: `Manual fix, never applied automatically: ${finding.manualFix.reason}` });
+      continue;
+    }
     if (finding.suggestedCode === null) {
       results.push({ ...base, outcome: "skipped_no_change", detail: "The finding proposes no code change." });
       continue;

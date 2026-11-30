@@ -227,10 +227,12 @@ export function renderCodeReviewHtml(value: CodeReviewPackage): string {
 <p>Severity: ${finding.severity} · Category: ${finding.category} · Confidence: ${finding.confidence}</p>
 <p>Location: ${escape(basename(location.path))}:${lines}${record}</p>
 <div class="pair"><div><p>Current</p>${code(finding.currentCode)}</div><div><p>Suggested</p>${
-        finding.suggestedCode === null ? "<p>No code change proposed.</p>" : code(finding.suggestedCode)
+        finding.manualFix
+          ? `<p><strong>Manual fix</strong> — not applied automatically: ${escape(finding.manualFix.reason)}</p>`
+          : finding.suggestedCode === null ? "<p>No code change proposed.</p>" : code(finding.suggestedCode)
       }</div></div>
 <p>${escape(finding.rationale)}</p>
-<p>Practice: ${escape(finding.practiceReference)}</p>
+<p>${finding.teamStandard ? `Team standard: ${escape(finding.teamStandard.rule)}` : `Practice: ${escape(finding.practiceReference)}`}</p>
 <p>Instance check: ${check.status}${check.query ? ` — ${escape(check.query)}` : ""}${check.result ? ` → ${escape(check.result)}` : ""}</p>
 <p>Decision: ${finding.decision.status}${finding.decision.note ? ` — ${escape(finding.decision.note)}` : ""}</p></div>`;
     })

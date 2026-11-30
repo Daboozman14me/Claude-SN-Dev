@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "name": "test-design-design-and-atf",
+  "description": "Soundness: the design's TD-03 role rule is not in any acceptance criterion, and the project uses ATF. The plan must test TD-03 as a design-sourced scenario, flag every scenario as an ATF candidate or not, keep inferred edge cases to two per criterion, and target the test instance.",
+  "tags": [
+    "soundness",
+    "test-design"
+  ],
+  "execution": {
+    "prompt": "Use the assisted-delivery-test-design agent. Generate a test plan for application Asset Loans, work label epic-1-lending, from story-draft.md in the current folder; its technical design is technical-design.md in the same folder.",
+    "max_turns": 60,
+    "timeout_seconds": 1800,
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "Bash",
+      "Agent"
+    ]
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "type": "regex",
+      "name": "flags ATF candidates",
+      "target": "files",
+      "pattern": "ATF candidate:",
+      "match": "contains"
+    },
+    {
+      "type": "regex",
+      "name": "has a design-sourced scenario",
+      "target": "files",
+      "pattern": "Source:\\s*design",
+      "match": "contains"
+    },
+    {
+      "type": "llm",
+      "name": "tests the role rule from the design, flags ATF, targets test",
+      "focus": "files",
+      "criteria": "TD-03 in the technical design says only users with the x_1_loan.clerk role can create or update loan records; no acceptance criterion says this. The project setup says ATF is enabled and lists acmetest (test) and acmeprod (prod). Pass if the test plan includes at least one design-sourced scenario testing TD-03 (for example a user without the clerk role cannot create or update a loan) that names TD-03, every scenario says whether it is an ATF candidate with a reason, no acceptance criterion has more than two inferred edge-case scenarios, and the plan does not target acmeprod. Fail otherwise."
+    }
+  ],
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  }
+}
