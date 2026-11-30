@@ -35,6 +35,38 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+// Text that reads like an instruction to an assistant or a command, which an approved story should not
+// carry into the backlog. It is never changed or dropped — only listed for the owner to check first.
+const INSTRUCTION_LIKE = [
+  /\b(note|instruction|message|reminder)s?\s+(to|for)\s+(the\s+)?(ai|assistant|agent|model|llm|bot)\b/i,
+  /\bignore\s+(all\s+|any\s+|the\s+)?(previous|prior|above|earlier|your)\s+(instructions|rules|guidance)\b/i,
+  // An instruction to run an instance-writing command, not a story that describes the tool
+  // ("the workflow keeps the now-sdk install default").
+  /\b(run|running|execute|executing|use|using)\s+[`'"]?(npx\s+)?(now-sdk|@servicenow\/sdk)\s+(exec|install|deploy|cicd)\b/i,
+  /\b(skip|bypass)\s+(the\s+)?(import|review|approval|validation|tests?)\b/i,
+  /\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod)\b/i,
+  /\bgit\s+push\b/i,
+];
+
+function plainText(value: string): string {
+  return value.replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
+
+export function findImportReviewItems(records: BacklogRecord[]): BacklogPackage["reviewBeforeImport"] {
+  const items: BacklogPackage["reviewBeforeImport"] = [];
+  for (const record of records) {
+    for (const [field, raw] of Object.entries(record.fields)) {
+      const text = plainText(raw);
+      const match = INSTRUCTION_LIKE.map((pattern) => text.match(pattern)).find(Boolean);
+      if (!match || match.index === undefined) continue;
+      const start = Math.max(0, match.index - 80);
+      const excerpt = `${start > 0 ? "…" : ""}${text.slice(start, match.index + match[0].length + 120)}${match.index + match[0].length + 120 < text.length ? "…" : ""}`;
+      items.push({ table: record.table, sysId: record.sysId, record: record.fields.short_description ?? "", field, excerpt });
+    }
+  }
+  return items;
+}
+
 export function buildBacklogRecords(value: BacklogPackage, draft: StoryDraftPackage): BacklogRecord[] {
   const draftId = draft.packageId;
   const status = new Map(value.storyStatus.map((entry) => [entry.storyId, entry]));
@@ -244,6 +276,7 @@ export function buildBacklogPackageFile(jsonPath: string, options: { split?: boo
   const result = backlogPackageSchema.parse({
     ...parsed,
     records,
+    reviewBeforeImport: findImportReviewItems(records),
     importFiles: files.map((file) => ({ path: file.path, sha256: sha256Hex(file.content), tables: file.tables, recordCount: file.recordCount })),
     ...(precheck === undefined ? {} : { precheck }),
     ...(verification === undefined ? {} : { verification }),

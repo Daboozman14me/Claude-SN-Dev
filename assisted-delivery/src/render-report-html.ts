@@ -281,8 +281,16 @@ export function renderBacklogHtml(value: BacklogPackage): string {
     (tableName) => [tableName, String(value.records.filter((record) => record.table === tableName).length)],
   ).filter(([, count]) => count !== "0");
   const verification = new Map(value.verification.map((entry) => [entry.sysId, entry]));
+  const review = value.reviewBeforeImport ?? [];
   return page(value.title, [
-    `<h2>Summary</h2>\n<p>${escape(value.summary)}</p>\n<p>Modes: ${escape(value.modes.join(", "))}. Target: ${escape(value.target.application)} on ${escape(value.target.instanceAlias)}.</p>`,
+    `<h2>Summary</h2>\n<p>${escape(value.summary)}</p>\n<p>Modes: ${escape(value.modes.join(", "))}. Target: ${escape(value.target.application)} on ${escape(value.target.instanceAlias)}.</p>${
+      value.productionConfirmed
+        ? `\n<p>Production instance confirmed by the owner on ${escape(value.productionConfirmed.confirmedAt)}: ${escape(value.productionConfirmed.note)}</p>`
+        : ""
+    }`,
+    ...(review.length > 0
+      ? [`<h2>Review Before Import</h2>\n<p>These fields carry text from the approved stories that reads like an instruction. It was copied unchanged. Check each one before importing; if it should not be in the backlog, fix the story draft and rebuild.</p>\n${table(["Record", "Field", "Text"], review.map((item) => [item.record || `${item.table} ${item.sysId}`, item.field, item.excerpt]))}`]
+      : []),
     `<h2>Inputs</h2>\n${table(["Input", "Package", "Path"], [
       ["Story draft", value.storyDraft.packageId, value.storyDraft.path],
       ...value.progressSources.map((source) => [source.note, source.packageId, source.path]),
@@ -306,7 +314,7 @@ export function renderBacklogHtml(value: BacklogPackage): string {
       record.table, record.fields.short_description ?? "", label(record.fields.state), record.sysId,
     ]))}`,
     `<h2>Import Steps</h2>\n${table(["File", "Tables", "Records", "sha256"], value.importFiles.map((file) => [file.path, file.tables.join(", "), String(file.recordCount), file.sha256]))}
-<ol><li>Sign in to ${escape(value.target.instanceAlias)} as an admin in your normal browser.</li><li>Open the list of the first table in the file (for example <code>rm_story.list</code>), right-click any column heading and choose <b>Import XML</b>.</li><li>Choose the file above and click <b>Upload</b>. The import creates or updates every record in the file; importing the same file again changes nothing.</li><li>Tell the backlog agent the import is done so it can verify the records read-only.</li></ol>`,
+<ol>${review.length > 0 ? `<li>First check every field listed under <b>Review Before Import</b>.</li>` : ""}<li>Sign in to ${escape(value.target.instanceAlias)} as an admin in your normal browser.</li><li>Open the list of the first table in the file (for example <code>rm_story.list</code>), right-click any column heading and choose <b>Import XML</b>.</li><li>Choose the file above and click <b>Upload</b>. The import creates or updates every record in the file; importing the same file again changes nothing.</li><li>Tell the backlog agent the import is done so it can verify the records read-only.</li></ol>`,
     `<h2>Verification</h2>\n${value.modes.includes("verify") ? table(["Record", "Status", "Fields", "Note"], value.records.map((record) => {
       const entry = verification.get(record.sysId);
       return [`${record.source.kind} ${record.source.id}`, entry?.status ?? "not verified", entry?.fields.join(", ") ?? "", entry?.note ?? ""];

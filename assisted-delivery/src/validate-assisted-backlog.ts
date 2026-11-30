@@ -5,7 +5,7 @@ import {
   backlogPackageSchema,
   type BacklogPackage,
 } from "./assisted-contracts.js";
-import { buildBacklogRecords, planImportFiles, readStoryDraft, sha256Hex } from "./build-backlog.js";
+import { buildBacklogRecords, findImportReviewItems, planImportFiles, readStoryDraft, sha256Hex } from "./build-backlog.js";
 import { isDirectExecution } from "./direct-execution.js";
 import { renderBacklogHtml } from "./render-report-html.js";
 import { matchArtifactFileName } from "./artifact-layout.js";
@@ -65,6 +65,9 @@ export function validateAssistedBacklogFile(jsonPath: string, options: { verifie
 
   if (!isDeepStrictEqual(value.records, buildBacklogRecords(value, draft))) {
     throw new Error("Records differ from what backlog:build derives from the story draft and plan; re-run backlog:build, never edit records by hand.");
+  }
+  if (!isDeepStrictEqual(value.reviewBeforeImport, findImportReviewItems(value.records))) {
+    throw new Error("reviewBeforeImport differs from what backlog:build finds in the records; re-run backlog:build.");
   }
   if (value.importFiles.length === 0) throw new Error("No import file: run backlog:build.");
   const split = value.importFiles.length > 1 || value.importFiles[0]!.tables.length === 1;

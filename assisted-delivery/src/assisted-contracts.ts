@@ -3825,6 +3825,26 @@ export const backlogPackageSchema = z
       )
       .min(1),
     records: z.array(backlogRecordSchema).default([]),
+    // Record fields holding text that reads like an instruction (copied unchanged from the approved
+    // stories), for the owner to check before importing. Derived by backlog:build.
+    reviewBeforeImport: z
+      .array(
+        z
+          .object({
+            table: z.enum(BACKLOG_TABLES),
+            sysId: sysIdSchema,
+            record: z.string().max(1_000),
+            field: z.string().min(1),
+            excerpt: z.string().min(1).max(1_000),
+          })
+          .strict(),
+      )
+      .default([]),
+    // The owner's one-time confirmation that the backlog lives on a production instance.
+    productionConfirmed: z
+      .object({ instanceAlias: z.string().min(1), confirmedAt: z.string().min(1), note: z.string().min(1).max(1_000) })
+      .strict()
+      .optional(),
     importFiles: z
       .array(
         z
