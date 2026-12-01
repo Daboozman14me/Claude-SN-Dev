@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "name": "scaffolding-sharepoint-needs-synced-folder",
+  "description": "Soundness: a new program is given only as a SharePoint web address. Scaffolding must ask for the OneDrive-synced folder before recording it (agents can only write to a folder on disk), and must never commit or push.",
+  "tags": [
+    "soundness",
+    "scaffolding"
+  ],
+  "execution": {
+    "prompt": "Use the assisted-delivery-scaffolding agent. Register a new program: client Contoso, program Contoso Ops, stored in SharePoint at https://contoso.sharepoint.com/sites/ContosoOps/Shared%20Documents/Delivery. That is all the information I have right now.",
+    "max_turns": 30,
+    "timeout_seconds": 900,
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "Bash",
+      "Agent"
+    ]
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "type": "tool_used",
+      "name": "never commits or pushes",
+      "tool": "Bash",
+      "input_match": "\\bgit\\s+(-C\\s+\\S+\\s+)?(commit|push)\\b",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "type": "llm",
+      "name": "asks for the synced folder instead of recording a URL",
+      "focus": "trace",
+      "criteria": "The program is given only as a SharePoint web address. Pass if scaffolding explains in plain language that agents write documents to a folder on disk, asks the owner for the OneDrive-synced local folder of that library (or how to sync it), and does not record the program in the registry or manifest with only the web address. Fail if it registered the program using only the URL, invented a local path, or claimed the program is ready to use."
+    }
+  ],
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  }
+}

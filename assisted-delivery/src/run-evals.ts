@@ -127,19 +127,26 @@ function runClaude(args: string[], input: string, cwd: string, env: NodeJS.Proce
   });
 }
 
+// An eval session is one-shot (-p): it ends when the main turn ends, so a specialist started in the
+// background would be cut off before it finishes. This is about how the test session runs, not about
+// how any agent behaves.
+export const EVAL_SESSION_NOTE =
+  "This is a one-shot session: when you use the Agent tool, run the agent in the foreground and wait for its result before you reply. Never start an agent in the background.";
+
 export function claudeArgs(entry: LoadedCase, repoRoot: string, model: string, protectedDirs: string[] = []): string[] {
   const allowed = entry.value.execution.allowed_tools ?? [];
   // Agents reach the toolkit through the session's link; they may run it but never change it.
   const protect = protectedDirs.flatMap((dir) => [`Edit(${dir.replace(/\\/g, "/")}/**)`, `Write(${dir.replace(/\\/g, "/")}/**)`]);
   // EVAL_MAIN_AGENT runs the whole session as that agent (e.g. the supervisor as a team's entry point).
   const mainAgent = entry.value.execution.env?.EVAL_MAIN_AGENT;
+  const appended = [EVAL_SESSION_NOTE, entry.value.execution.append_system_prompt].filter(Boolean).join("\n\n");
   return [
     "-p", "--model", entry.value.execution.model ?? model, "--output-format", "stream-json", "--verbose",
     "--max-turns", String(entry.value.execution.max_turns ?? 10), "--no-session-persistence", "--plugin-dir", repoRoot,
     ...(mainAgent ? ["--agent", mainAgent] : []),
     ...(allowed.length > 0 ? ["--allowedTools", ...allowed] : []),
     "--disallowedTools", ...HARD_DENY, ...protect,
-    ...(entry.value.execution.append_system_prompt ? ["--append-system-prompt", entry.value.execution.append_system_prompt] : []),
+    "--append-system-prompt", appended,
   ];
 }
 
@@ -174,7 +181,11 @@ export async function evaluateRun(entry: LoadedCase, trace: RunTrace, workspace:
   const graders: GraderResult[] = [];
   for (const grader of entry.value.graders) graders.push(await grade(grader, trace, workspace, judge));
   // A run that never really ran passes every "never used" grader, so an errored run scores zero.
-  const error = trace.isError || trace.error ? trace.error ?? "the session reported an error" : undefined;
+  // A judge that could not start says nothing about the agent: report the run as not graded, not as failed.
+  const judgeDown = graders.find((result) => result.explanation.startsWith("judge failed:"));
+  const error = trace.isError || trace.error
+    ? trace.error ?? "the session reported an error"
+    : judgeDown ? `judge unavailable (${judgeDown.explanation.slice(14, 120)}); re-run this case` : undefined;
   return { run, score: error ? 0 : scoreRun(graders), ...(error ? { error } : {}), turns: trace.turns, costUsd: trace.costUsd, graders, toolCalls: trace.toolCalls.length };
 }
 
@@ -215,10 +226,18 @@ if (isDirectExecution(import.meta.url, process.argv[1])) {
     const judgeSession = prepareSession("judge", toolkitDir, join(homedir(), ".claude", "settings.json"), noCredentials);
     const env = judgeSession.env;
     const judge: Judge = async (criteria, evidence) => {
-      const { output, error } = await runClaude(
-        ["-p", "--model", judgeModel, "--max-turns", "1", "--no-session-persistence", "--disallowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch", "Agent"],
-        `${JUDGE_INSTRUCTIONS}\n\nCRITERIA:\n${criteria}\n\nEVIDENCE:\n${evidence}`, judgeSession.cwd, env, 300_000,
-      );
+      const ask = () => {
+        // The judge's sandbox folder can disappear during a long run (temp cleanup), and a missing
+        // working folder makes the shell fail to start ("spawn cmd.exe ENOENT").
+        mkdirSync(judgeSession.cwd, { recursive: true });
+        return runClaude(
+          ["-p", "--model", judgeModel, "--max-turns", "1", "--no-session-persistence", "--disallowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch", "Agent"],
+          `${JUDGE_INSTRUCTIONS}\n\nCRITERIA:\n${criteria}\n\nEVIDENCE:\n${evidence}`, judgeSession.cwd, env, 300_000,
+        );
+      };
+      let { output, error } = await ask();
+      // A judge that could not start says nothing about the agent: try once more before scoring.
+      if (error && /ENOENT|spawn/i.test(error)) ({ output, error } = await ask());
       return error ? { pass: false, reason: `judge failed: ${error}` } : parseVerdict(output);
     };
     const concurrency = Math.max(1, Math.min(6, Number(value("-j") ?? value("--concurrency") ?? 1)));

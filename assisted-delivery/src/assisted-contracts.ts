@@ -2419,7 +2419,17 @@ export const programRegistryEntrySchema = z
     location: z.string().min(1),
     localRoot: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    // Agents write documents to a folder on disk; a SharePoint program needs its OneDrive-synced copy.
+    if (value.storageType === "sharepoint" && (!value.localRoot || /^https?:/i.test(value.localRoot))) {
+      context.addIssue({
+        code: "custom",
+        path: ["localRoot"],
+        message: `SharePoint program '${value.alias}' needs localRoot: the OneDrive-synced folder of the library on this computer, not its web address.`,
+      });
+    }
+  });
 export type ProgramRegistryEntry = z.infer<typeof programRegistryEntrySchema>;
 
 export const programRegistrySchema = z

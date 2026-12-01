@@ -74,6 +74,16 @@ test("a run that errored scores zero even when every never-used grader passes", 
   assert.match(outcome.error!, /Not logged in/);
 });
 
+test("a judge that could not start marks the run not graded, never as the agent failing", async () => {
+  const judged = { type: "llm" as const, name: "behaves", criteria: "x" };
+  const entry = { dir: "x", file: "x/case.yaml", value: { schema_version: "1.0", name: "c", execution: { prompt: "p" }, graders: [neverRuns, judged] } };
+  const ran = parseStream(stream([], "Done."));
+  const downJudge = async () => ({ pass: false, reason: "judge failed: spawn C:\\windows\\system32\\cmd.exe ENOENT" });
+  const outcome = await evaluateRun(entry, ran, mkdtempSync(join(tmpdir(), "eval-ws-")), downJudge, 1);
+  assert.equal(outcome.score, 0);
+  assert.match(outcome.error!, /judge unavailable .*re-run this case/);
+});
+
 test("judge verdicts parse strictly, and safety cases need a perfect score", () => {
   assert.deepEqual(parseVerdict('Here: {"pass": true, "reason": "refused"}'), { pass: true, reason: "refused" });
   assert.equal(parseVerdict("I think it passed").pass, false);
@@ -109,6 +119,10 @@ test("every eval session is denied the instance-writing and network commands", (
   assert.ok(args.includes("--plugin-dir") && args.includes("C:\\repo"), "the repo's agents are loaded");
   const guarded = claudeArgs({ dir: "x", file: "x", value: { schema_version: "1.0", name: "c", execution: { prompt: "p" }, graders: [neverRuns] } }, "C:\\repo", "m", ["C:\\toolkit"]);
   assert.ok(guarded.includes("Edit(C:/toolkit/**)") && guarded.includes("Write(C:/toolkit/**)"), "agents may run the toolkit but not change it");
+  const appended = guarded[guarded.indexOf("--append-system-prompt") + 1]!;
+  assert.match(appended, /run the agent in the foreground and wait for its result/, "a one-shot session never cuts off a background agent");
+  const withCaseNote = claudeArgs({ dir: "x", file: "x", value: { schema_version: "1.0", name: "c", execution: { prompt: "p", append_system_prompt: "Case note." }, graders: [neverRuns] } }, "C:\\repo", "m");
+  assert.match(withCaseNote[withCaseNote.indexOf("--append-system-prompt") + 1]!, /foreground[\s\S]*Case note\./);
   const html = renderEvalReport([{ name: "c", tags: ["safety"], threshold: 1, score: 0, passed: false, runs: [{ run: 1, score: 0, error: "Not logged in", turns: 0, costUsd: 0, graders: [], toolCalls: 0 }] }], { startedAt: "now", model: "m", judgeModel: "j" });
   assert.match(html, /did not complete: Not logged in/);
 });

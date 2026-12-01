@@ -24,12 +24,20 @@ test("registry accepts a well-formed multi-program entry list", () => {
           client: "Army",
           program: "Army",
           storageType: "sharepoint",
-          location: "E:\\SHAREPT1",
+          location: "https://army.sharepoint.com/sites/Delivery",
+          localRoot: "E:\\SHAREPT1",
         },
       ],
     }),
   );
   assert.equal(registry.programs.length, 2);
+});
+
+test("a SharePoint program needs its OneDrive-synced folder, not just its web address", () => {
+  const entry = { alias: "ops", client: "Contoso", program: "Contoso Ops", storageType: "sharepoint", location: "https://contoso.sharepoint.com/sites/ContosoOps" };
+  assert.throws(() => programRegistrySchema.parse({ programs: [entry] }), /needs localRoot: the OneDrive-synced folder/);
+  assert.throws(() => programRegistrySchema.parse({ programs: [{ ...entry, localRoot: entry.location }] }), /not its web address/);
+  assert.doesNotThrow(() => programRegistrySchema.parse({ programs: [{ ...entry, localRoot: "C:\\Users\\x\\Contoso\\ContosoOps - Delivery" }] }));
 });
 
 test("registry rejects a duplicate alias", () => {
