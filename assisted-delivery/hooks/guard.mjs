@@ -21,7 +21,9 @@ const SUPERVISOR_ALLOW = [
   /^(npx\s+)?(now-sdk|@servicenow\/sdk)\s+query(\s|$)/i,
   /^(npx\s+)?(now-sdk|@servicenow\/sdk)\s+(--help|-h|--version|explain|query\s+--help|auth\s+(--list|-l))(\s|$)/i,
   /^git\s+(-C\s+\S+\s+)?(status|log|diff|show|rev-parse|ls-remote|ls-files|tag\s+-l|branch\s+--show-current)(\s|$)/i,
-  /tsx(\.cmd)?["']?\s+["']?[^"'\s]*(read-project-setup|project-status|print-contract-schema|validate-assisted-[\w-]+)\.ts["']?(\s|$)/i,
+  /tsx(\.cmd)?["']?\s+["']?[^"'\s]*(read-project-setup|project-status|eval-status|print-contract-schema|validate-assisted-[\w-]+)\.ts["']?(\s|$)/i,
+  // With the owner's yes, one or more agents' eval cases: sandboxed sessions that only write eval results.
+  /^npm\s+run\s+(-s\s+)?evals\s+--(\s+--tag\s+[a-z-]+)+(\s+--runs\s+\d+)?(\s+-j\s+\d+)?\s*$/i,
   /^npm\s+run\s+(-s\s+)?(setup:show|contract:schema|validate:[\w-]+)(\s|$)/i,
 ];
 

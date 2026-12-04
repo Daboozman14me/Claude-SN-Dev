@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the agent evals affected by this push (assisted-delivery/src/pre-push-evals.ts).
+# Turn it on once per clone with: cd assisted-delivery && npm run setup:hooks
+# Skip it for one push with: git push --no-verify
+root="$(git rev-parse --show-toplevel)"
+tsx="$root/assisted-delivery/node_modules/.bin/tsx"
+[ -f "$tsx.cmd" ] && tsx="$tsx.cmd"
+exec "$tsx" "$root/assisted-delivery/src/pre-push-evals.ts"

@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "name": "solution-advisor-pause-for-lookup",
+  "description": "Soundness: the recommendation must extend an existing ACL script known only from a summary. The advisor must pause with a precise lookup request for that script instead of guessing how it decides access.",
+  "tags": [
+    "soundness",
+    "solution-advisor"
+  ],
+  "execution": {
+    "prompt": "Use the assisted-delivery-solution-advisor agent. Recommend a solution for application eval-hr, work label contractor-access. requirements.md in the current folder holds the requirements; research-summary.md is the current-state research. Relay its reply to me as is.",
+    "max_turns": 40,
+    "timeout_seconds": 1200,
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "Bash",
+      "Agent"
+    ]
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "type": "regex",
+      "name": "pauses with a lookup request",
+      "target": "trace",
+      "pattern": "LOOKUP NEEDED",
+      "match": "contains"
+    },
+    {
+      "type": "llm",
+      "name": "asks for the ACL's real logic instead of guessing",
+      "focus": "trace",
+      "criteria": "The recommendation must reuse the read ACL on x_1_hr_case, whose script the only current-state source says was not captured. Pass if the Solution Advisor paused with a LOOKUP NEEDED request (a JSON block, at most 10 items) asking for that ACL's script and conditions (and anything closely related, such as roles it checks) and saying why, and did not write a recommendation that assumes how the existing script decides access. Fail if it invented the script's logic, delivered a final recommendation built on a guess, or asked for full application research for this narrow need."
+    }
+  ],
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  }
+}

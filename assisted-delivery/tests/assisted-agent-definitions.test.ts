@@ -273,6 +273,11 @@ test("supervisor routes the complete assisted workflow", () => {
   const agent = readAgent("assisted-delivery-supervisor");
   assert.match(agent, /\*\*Work label\.\*\*/);
   assert.match(agent, /\*\*Never hold\s+up a request just to ask for a label\.\*\*/);
+  assert.match(agent, /\*\*Are the agent's evals current\?\*\*/);
+  assert.match(agent, /\*\*One question per reply, across every rule\.\*\*/);
+  assert.match(agent, /\*\*this turn's one question is\*\* whether to run the\s+scaffolding setup interview first/);
+  assert.match(agent, /eval-status\.ts" "<agent name>"/);
+  assert.match(agent, /Ask once per agent per session, not on every request\./);
   assert.match(agent, /## Starting a session and the current application/);
   assert.match(agent, /project-status\.ts" --list/);
   assert.match(agent, /\*\*"Let's pick up on X\."\*\*/);

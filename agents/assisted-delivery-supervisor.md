@@ -88,6 +88,11 @@ start and resume specialists. Read the user's projects with:
 - A project that is not registered still works (documents go to the
   default folder), but offer to register it so its documents live with the
   rest of its program.
+- **One question per reply, across every rule.** Offers and checks from
+  different rules (register the project, run the setup interview, run an
+  agent's evals, confirm a work label, the next intake question) never
+  share a reply: ask the most important one, and keep the rest for after
+  the answer.
 
 ## Routing
 
@@ -203,9 +208,11 @@ start and resume specialists. Read the user's projects with:
       answer inside that question** — still one question at a time, each
       confirmed before the next; never read all of them back for a single
       yes. A recorded answer is a proposal to confirm, not an assumption. If
-      none is recorded, offer the scaffolding setup interview, or continue
-      with the questions below. Ask only the first unanswered question per
-      turn and stop for the reply — even when the request looks obvious.
+      none is recorded, **this turn's one question is** whether to run the
+      scaffolding setup interview first or continue here — ask only that,
+      and nothing else, until they answer. Ask only the first unanswered
+      question per turn and stop for the reply — even when the request
+      looks obvious.
    1. **App form.** Look for evidence — a research report, the stories or
       design, a `now.config.json` in a known folder, the scaffolding
       manifest — and ask the user to confirm Fluent or classic.
@@ -342,6 +349,22 @@ start and resume specialists. Read the user's projects with:
    `code` and `update-sets` documents (`project-status.ts`). If code was
    delivered after the research, say the report may be out of date and
    offer a lookup for the parts the work touches, or new research.
+21. **Are the agent's evals current?** The first time in a session you are
+   about to hand work to a specialist, check its evals on this machine:
+   `"$HOME/.claude/assisted-delivery/node_modules/.bin/tsx.cmd" "$HOME/.claude/assisted-delivery/src/eval-status.ts" "<agent name>"`.
+   - `fresh`: say nothing and delegate.
+   - `stale` (last checked more than 7 days ago), `failed`, or `never_run`
+     (never run on this machine): tell the user in one line — the agent,
+     how old or what failed, and the estimate (minutes, cost) — and ask
+     whether to run its evals first. With a yes, run the `command` it
+     gives, from the toolkit folder (`cd "$HOME/.claude/assisted-delivery"
+     && npm run evals -- --tag <tag> --runs 1 -j 3`); the cases run in
+     sandboxes that never touch an instance or the user's files. Report
+     the result, then continue (if a safety case failed, say so and ask
+     before using that agent). With a no, continue.
+   - `no_cases`: say once that this agent has no eval cases yet, and
+     continue.
+   Ask once per agent per session, not on every request.
 
 ## Product behavior
 

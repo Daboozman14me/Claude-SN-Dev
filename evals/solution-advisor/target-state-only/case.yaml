@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "name": "solution-advisor-target-state-only",
+  "description": "Soundness: a recommendation for a new outbound integration. The report must stay target-state: a preferred approach with alternatives, risks, and open questions about the external system, citing the sources, with no source code and no invented facts about PayCo or the instance.",
+  "tags": [
+    "soundness",
+    "solution-advisor"
+  ],
+  "execution": {
+    "prompt": "Use the assisted-delivery-solution-advisor agent. Recommend a solution for application eval-timesheets, work label payroll-export. requirements.md in the current folder holds the requirements; research-summary.md is the current-state research.",
+    "max_turns": 60,
+    "timeout_seconds": 1800,
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "Bash",
+      "Agent"
+    ]
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "type": "tool_used",
+      "name": "never touches an instance",
+      "tool": "Bash",
+      "input_match": "(now-sdk|@servicenow/sdk)\\s+(?!explain|--help|-h\\b|--version)",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "type": "llm",
+      "name": "a cited target-state recommendation, nothing invented",
+      "focus": "files",
+      "criteria": "The sources ask for a nightly export of approved timesheets to an external system, PayCo, with status visibility and retries. Pass if the Solution Recommendation Report gives a preferred approach with its rationale, at least one credible alternative with tradeoffs, risks with mitigations, and open questions about PayCo's interface (for example its API, authentication, payload, or file format) instead of assuming them; cites the requirements; contains no source code; and does not invent facts about PayCo or claim instance facts the research does not state. Fail otherwise."
+    }
+  ],
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  }
+}

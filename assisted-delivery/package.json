@@ -38,7 +38,9 @@
     "evidence:mask": "tsx src/mask-evidence.ts",
     "artifacts:migrate": "tsx src/migrate-artifacts.ts",
     "project:status": "tsx src/project-status.ts",
-    "setup:shortcut": "tsx src/create-shortcut.ts"
+    "setup:shortcut": "tsx src/create-shortcut.ts",
+    "setup:hooks": "tsx src/setup-hooks.ts",
+    "evals:status": "tsx src/eval-status.ts"
   },
   "dependencies": {
     "cheerio": "^1.2.0",

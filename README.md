@@ -14,7 +14,11 @@ once:
 ```
 cd assisted-delivery
 npm run setup:shortcut
+npm run setup:hooks
 ```
+
+`setup:hooks` makes every `git push` run the behaviour evals for the agents it changes (see
+`docs/evals.md`).
 
 **Assisted Delivery** on the desktop opens Windows Terminal (PowerShell) in
 `%USERPROFILE%\ServiceNow-Assisted` with the supervisor in charge

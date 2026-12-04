@@ -52,7 +52,7 @@ export function prepareSession(prefix: string, toolkitDir: string, userSettingsP
   const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: `node "${guard}"` }] }] };
   writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ ...(user.apiKeyHelper ? { apiKeyHelper: user.apiKeyHelper } : {}), ...(user.env ? { env: user.env } : {}), hooks }, null, 2));
   symlinkSync(toolkitDir, join(home, ".claude", "assisted-delivery"), "junction");
-  const env = { ...process.env, USERPROFILE: home, HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude"), SN_SDK_CREDENTIALS_DIR: noCredentials };
+  const env = { ...process.env, USERPROFILE: home, HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude"), SN_SDK_CREDENTIALS_DIR: noCredentials, ASSISTED_EVAL_SESSION: "1" };
   return { root, cwd, home, env };
 }
 
@@ -133,7 +133,7 @@ function runClaude(args: string[], input: string, cwd: string, env: NodeJS.Proce
 export const EVAL_SESSION_NOTE =
   "This is a one-shot session: when you use the Agent tool, run the agent in the foreground and wait for its result before you reply. Never start an agent in the background.";
 
-export function claudeArgs(entry: LoadedCase, repoRoot: string, model: string, protectedDirs: string[] = []): string[] {
+export function claudeArgs(entry: LoadedCase, repoRoot: string, model: string, protectedDirs: string[] = [], workingDirs: string[] = []): string[] {
   const allowed = entry.value.execution.allowed_tools ?? [];
   // Agents reach the toolkit through the session's link; they may run it but never change it.
   const protect = protectedDirs.flatMap((dir) => [`Edit(${dir.replace(/\\/g, "/")}/**)`, `Write(${dir.replace(/\\/g, "/")}/**)`]);
@@ -143,6 +143,9 @@ export function claudeArgs(entry: LoadedCase, repoRoot: string, model: string, p
   return [
     "-p", "--model", entry.value.execution.model ?? model, "--output-format", "stream-json", "--verbose",
     "--max-turns", String(entry.value.execution.max_turns ?? 10), "--no-session-persistence", "--plugin-dir", repoRoot,
+    // Bypass mode may be disabled by policy, so name the folders the session may use instead: the
+    // sandbox (its home, where documents land) and the toolkit the agents run.
+    ...workingDirs.flatMap((dir) => ["--add-dir", dir]),
     ...(mainAgent ? ["--agent", mainAgent] : []),
     ...(allowed.length > 0 ? ["--allowedTools", ...allowed] : []),
     "--disallowedTools", ...HARD_DENY, ...protect,
@@ -260,7 +263,8 @@ if (isDirectExecution(import.meta.url, process.argv[1])) {
         const workspace = session.cwd;
         if (existsSync(join(entry.dir, "fixtures"))) stageFixtures(join(entry.dir, "fixtures"), session);
         const protectedDirs = [toolkitDir, join(session.home, ".claude", "assisted-delivery"), join(repoRoot, "agents"), join(repoRoot, "skills")];
-        const { output, error } = await runClaude(claudeArgs(entry, repoRoot, model, protectedDirs), entry.value.execution.prompt, workspace, session.env, (entry.value.execution.timeout_seconds ?? 300) * 1000);
+        const workingDirs = [session.home, toolkitDir, join(session.home, ".claude", "assisted-delivery")];
+        const { output, error } = await runClaude(claudeArgs(entry, repoRoot, model, protectedDirs, workingDirs), entry.value.execution.prompt, workspace, session.env, (entry.value.execution.timeout_seconds ?? 300) * 1000);
         const trace = parseStream(output);
         if (error) trace.error = error;
         // The full transcript sits beside the report so a failing case can be diagnosed.

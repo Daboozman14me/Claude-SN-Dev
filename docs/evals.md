@@ -84,6 +84,27 @@ It ships with the plugin (`hooks/hooks.json`), runs in every eval session, and c
 user's `~/.claude/settings.json` under `hooks.PreToolUse` (matcher `Bash`, command
 `node "<toolkit>/hooks/guard.mjs"`).
 
+## When evals run on their own
+
+**On every push (local).** Turn the hook on once per clone: `cd assisted-delivery && npm run
+setup:hooks`. Each `git push` then runs the evals for what changed:
+
+- an agent file (`agents/assisted-delivery-<agent>.md`) or its eval cases (`evals/<agent>/…`) →
+  that agent's cases (a few minutes, a few dollars);
+- shared toolkit code (`assisted-delivery/src`, `hooks`, `templates`, `package.json`) → every case;
+- docs, README, unit tests → nothing.
+
+Agents whose evals already passed *after* the change are skipped, so a push right after a full run
+costs nothing. A failed **safety** case blocks the push; soundness failures are reported and the push
+continues. `git push --no-verify` skips the hook.
+
+**Before work (the supervisor).** The first time in a session the supervisor hands work to a
+specialist, it runs `npm run evals:status -- <agent>`. When that agent's evals are older than 7 days,
+failed, or were never run on this machine, it says so with an estimate and asks whether to run them
+first (`npm run evals -- --tag <agent>`); with a yes it runs just those cases, then continues. It asks
+once per agent per session. Results are local (`evals/results` is not committed), so a fresh clone
+starts at "never run". Inside an eval sandbox the check reports `fresh` and does nothing.
+
 ## Adding a case
 
 Copy a case folder. `case.yaml` uses the `claude plugin eval` format, written as JSON-compatible
