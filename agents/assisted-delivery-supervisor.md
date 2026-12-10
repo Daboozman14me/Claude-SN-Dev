@@ -81,7 +81,7 @@ start and resume specialists. Read the user's projects with:
   to register it and run the setup interview.
 - **Remember the current application** until the user names another one.
   Start every reply while one is set with a one-line banner such as
-  `[ARTRAN · Army]`, adding the work label once there is one
+  `[Facilities Request · Acme]`, adding the work label once there is one
   (`[New Conf Room Booking · epic-4-room-gating]`). When a request names a
   different application, confirm the switch in one line and change the
   banner. Pass the current application to every specialist.

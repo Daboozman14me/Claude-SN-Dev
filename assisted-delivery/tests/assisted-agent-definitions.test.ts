@@ -284,7 +284,7 @@ test("supervisor routes the complete assisted workflow", () => {
   assert.match(agent, /never start work on your own/);
   assert.match(agent, /\*\*"Let's start a new project\."\*\* Delegate `assisted-delivery-scaffolding`/);
   assert.match(agent, /\*\*Remember the current application\*\* until the user names another one/);
-  assert.match(agent, /`\[ARTRAN · Army\]`/);
+  assert.match(agent, /`\[Facilities Request · Acme\]`/);
   assert.match(agent, /pick the label yourself, delegate straight away/);
   assert.match(agent, /pass that same\s+label to every specialist for that work/);
   assert.match(agent, /known differences, work label \(rule 18\)/);
