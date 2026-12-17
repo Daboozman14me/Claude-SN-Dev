@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { leftovers, rewriteMarkdown } from "./build-plugin.mjs";
+import { guideProblems, leftovers, rewriteMarkdown } from "./build-plugin.mjs";
 import { copyToolkit, isCurrent, toolkitPaths } from "./install-toolkit.mjs";
 
 const names = { agents: ["assisted-delivery-research", "assisted-delivery-supervisor"], skills: ["application-audit"] };
@@ -81,4 +81,11 @@ test("the toolkit installs once and again only when the packaged toolkit changes
   // Changed dependencies reinstall.
   writeFileSync(join(paths.source, "package-lock.json"), '{"changed":true}');
   assert.equal(copyToolkit(paths), true);
+});
+
+test("the guide must describe exactly the packaged agents, with every placeholder filled", () => {
+  const agents = ["assisted-delivery-research", "assisted-delivery-backlog"];
+  assert.deepEqual(guideProblems('<div data-agent="assisted-delivery-research"></div><div data-agent="assisted-delivery-backlog"></div>', agents), []);
+  const problems = guideProblems('<div data-agent="assisted-delivery-research"></div><div data-agent="assisted-delivery-level-of-effort"></div> {{version}}', agents);
+  assert.equal(problems.length, 3);
 });

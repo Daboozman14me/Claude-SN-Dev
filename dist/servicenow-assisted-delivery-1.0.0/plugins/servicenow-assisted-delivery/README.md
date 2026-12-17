@@ -1,5 +1,8 @@
 # ServiceNow Assisted Delivery (1.0.0)
 
+> The full guide, covering what the agents are for, each agent, installation, permissions, customizing and
+> troubleshooting, is the separate file `servicenow-assisted-delivery-1.0.0-guide.html` sent with this package.
+
 A supervisor and eleven specialist agents for Claude Code that take a ServiceNow application from
 source documents to a delivered, documented and tracked capability, with a person approving every step:
 requirements extraction, current-state research, solution advice, technical design, epics and stories,

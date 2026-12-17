@@ -169,17 +169,32 @@ export function build(repoRoot) {
   writeFileSync(join(market, "README.md"), readme);
   writeFileSync(join(plugin, "README.md"), readme);
 
+  // The full guide is sent alongside the zip, not inside it, so it is easy to find and read first.
+  const guide = readFileSync(join(repoRoot, "packaging", "guide.html"), "utf8").replaceAll("{{version}}", version).replaceAll("{{folder}}", folderName);
+  problems.push(...guideProblems(guide, agents));
+  const guidePath = join(dist, `${folderName}-guide.html`);
+  writeFileSync(guidePath, guide);
+
   if (problems.length > 0) throw new Error(`The package is not safe to ship:\n  ${problems.join("\n  ")}`);
   const zipPath = join(dist, `${folderName}.zip`);
   zip(market, zipPath);
-  return { version, market, zipPath, agents: agents.length, skills: skills.length };
+  return { version, market, zipPath, guidePath, agents: agents.length, skills: skills.length };
+}
+
+// Every packaged agent is described in the guide, and the guide describes no agent that is not shipped.
+export function guideProblems(html, agents) {
+  const described = new Set([...html.matchAll(/data-agent="([\w-]+)"/g)].map((match) => match[1]));
+  const problems = agents.filter((agent) => !described.has(agent)).map((agent) => `guide.html does not describe ${agent}`);
+  for (const agent of described) if (!agents.includes(agent)) problems.push(`guide.html describes ${agent}, which is not in the package`);
+  if (/\{\{\w+\}\}/.test(html)) problems.push("guide.html has an unfilled {{placeholder}}");
+  return problems;
 }
 
 const isMain = process.argv[1] && resolve(fileURLToPath(import.meta.url)).toLowerCase() === resolve(process.argv[1]).toLowerCase();
 if (isMain) {
   try {
     const result = build(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
-    process.stdout.write(`Built ${PLUGIN_NAME} ${result.version}: ${result.agents} agents, ${result.skills} skills\n  ${result.market}\n  ${result.zipPath}\n`);
+    process.stdout.write(`Built ${PLUGIN_NAME} ${result.version}: ${result.agents} agents, ${result.skills} skills\n  ${result.market}\n  ${result.zipPath}\n  ${result.guidePath}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
