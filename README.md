@@ -123,3 +123,23 @@ directly to it: `git diff`, `git checkout -- <file>`, `git log`, and
 there's always a clean checkpoint to fall back to. Note: Claude Code only
 reads `~/.claude/agents/*.md` at session **startup**, so a revert won't be
 picked up by an already-running session until it's restarted.
+
+## Sharing the agents with others (plugin package)
+
+Your own setup above stays as it is. To give the agents to someone else as an installable Claude Code
+plugin, build the package from the live files:
+
+```
+node packaging/build-plugin.mjs
+node --test packaging/
+```
+
+The build writes `dist/servicenow-assisted-delivery-<version>/` (a plugin marketplace folder) and the
+same thing as a `.zip`, plus `.claude-plugin/marketplace.json` so this repo itself works as a GitHub
+marketplace. It rewrites the toolkit paths to the plugin's data folder and prefixes the specialist names
+the supervisor delegates to (`servicenow-assisted-delivery:<agent>`), and it fails rather than ship a
+leftover `~/.claude/assisted-delivery` path, a path on this machine, or a bare specialist name. A
+SessionStart hook installs the toolkit and its npm dependencies on the recipient's first start.
+Recipients follow `packaging/README.md` (copied into the package). Never edit `dist/` by hand: change
+the live files and rebuild. Bump `version` in `.claude-plugin/plugin.json` for each release so
+`/plugin update` picks it up.

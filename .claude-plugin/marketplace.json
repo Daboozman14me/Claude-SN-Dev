@@ -1,0 +1,17 @@
+{
+  "name": "assisted-delivery",
+  "owner": {
+    "name": "ServiceNow Assisted Delivery"
+  },
+  "metadata": {
+    "description": "ServiceNow Assisted Delivery agents for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "servicenow-assisted-delivery",
+      "source": "./dist/servicenow-assisted-delivery-1.0.0/plugins/servicenow-assisted-delivery",
+      "description": "ServiceNow Assisted Delivery: a supervisor and specialist agents that take a ServiceNow application from source documents to a delivered, documented and tracked capability, with a person approving every step.",
+      "version": "1.0.0"
+    }
+  ]
+}

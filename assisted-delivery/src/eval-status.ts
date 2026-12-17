@@ -109,8 +109,14 @@ if (isDirectExecution(import.meta.url, process.argv[1])) {
     process.stdout.write(`${JSON.stringify({ status: "fresh", note: "inside an eval session; evals are not checked here" }, null, 2)}\n`);
     process.exit(0);
   }
+  const toolkitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  // A packaged (plugin) install ships no eval cases; the maintainer runs them before each release.
+  if (existsSync(join(toolkitDir, ".packaged"))) {
+    const status = { status: "fresh", note: "packaged install; evals are run by the maintainer before each release" };
+    process.stdout.write(`${JSON.stringify(wanted.length === 1 ? status : [status], null, 2)}\n`);
+    process.exit(0);
+  }
   try {
-    const toolkitDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     const repoRoot = findRepoRoot([process.env.EVAL_REPO_ROOT, process.cwd(), resolve(toolkitDir, ".."), join(homedir(), "Claude-SN-Dev")]);
     const agents = (wanted.length > 0 ? wanted : AGENTS).map((name) => (name.startsWith("assisted-delivery-") ? name : `assisted-delivery-${name}`));
     const result = agents.map((agent) => agentEvalStatus(agent, join(repoRoot, "evals"), { maxAgeDays }));
