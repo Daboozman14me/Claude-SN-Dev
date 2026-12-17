@@ -74,7 +74,11 @@ if (isMain) {
       }
     }
     writeFileSync(paths.installed, readFileSync(paths.stamp, "utf8"));
-    say("Assisted Delivery toolkit installed.");
+    // The agents run the installed now-sdk rather than npx (see the README); say so if it is missing.
+    const sdk = spawnSync("now-sdk --version", { shell: true, encoding: "utf8" });
+    say(sdk.status === 0
+      ? "Assisted Delivery toolkit installed."
+      : "Assisted Delivery toolkit installed, but the now-sdk command was not found. Install it once with: npm install -g @servicenow/sdk");
   } catch (error) {
     say(`The Assisted Delivery toolkit could not be installed (${error instanceof Error ? error.message : String(error)}). It retries on the next start; check that npm can reach its registry.`);
   } finally {

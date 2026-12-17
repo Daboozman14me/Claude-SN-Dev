@@ -5,6 +5,16 @@
 // code, or call out to the network, and the supervisor may run only an allowlist of read-only commands.
 // Plain JavaScript with no dependencies so it starts fast; exit code 2 blocks the call and the reason on
 // stderr goes back to the agent.
+//
+// Installed as a plugin (CLAUDE_PLUGIN_DATA set), the agents' permissionMode is ignored and a plugin
+// cannot ship permission rules, so the guard also approves an agent's routine work outright: commands
+// that pass every check below and are not on the ask-first list, and file tools inside the registered
+// project folders. Anything else falls back to the normal permission prompt. Outside a plugin install
+// (the owner's own setup) it only blocks, as before.
+
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, parse, relative, resolve } from "node:path";
 
 // The SDK is run as now-sdk or as npx @servicenow/sdk; both spellings are guarded.
 const INSTANCE_WRITE = /(\bnow-sdk\b|@servicenow\/sdk\b)[^\n|;&]*\b(exec|execute|install|deploy|cicd|auth)\b/i;
@@ -125,6 +135,130 @@ export function decide(input) {
   return { allow: true };
 }
 
+// ---- Approval (plugin installs only) ----
+// An allowlist: a call is approved only when every piece of it is routine, read-only or confined to the
+// project folders. Everything else is left to the person's normal prompt, never silently allowed.
+
+const slashes = (path) => String(path).replace(/\\/g, "/").replace(/\/+$/, "");
+
+// Folders an agent may write to without a prompt: the default workspace and every registered program
+// location. Locations that are a drive root, the home folder (or above it), or inside ~/.claude are
+// ignored, so a broad or hostile registry entry cannot widen what is approved.
+export function writeRoots(home = homedir()) {
+  const roots = [join(home, "ServiceNow-Assisted")];
+  const registry = join(home, ".claude", "assisted-delivery-programs.json");
+  if (existsSync(registry)) {
+    try {
+      for (const program of JSON.parse(readFileSync(registry, "utf8")).programs ?? []) roots.push(program.location, program.localRoot);
+    } catch {
+      // An unreadable registry approves nothing extra.
+    }
+  }
+  const claudeDir = join(home, ".claude");
+  return roots.filter((root) => {
+    if (typeof root !== "string" || !isAbsolute(root)) return false;
+    const full = resolve(root);
+    if (full === parse(full).root) return false;
+    if (inside(home, full) || inside(full, claudeDir)) return false;
+    return true;
+  });
+}
+
+// Whether path is root itself or below it (case-insensitive on Windows).
+export function inside(path, root) {
+  if (typeof path !== "string" || typeof root !== "string" || !isAbsolute(path) || !isAbsolute(root)) return false;
+  const rel = relative(resolve(root), resolve(path));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+// Writes never land in Claude Code or git configuration, even inside a project folder.
+const PROTECTED_SEGMENT = /(^|[\\/])(\.claude|\.git)([\\/]|$)/i;
+
+export function writable(path, roots) {
+  if (typeof path !== "string" || !isAbsolute(path)) return false;
+  const root = roots.find((candidate) => inside(path, candidate));
+  return root !== undefined && !PROTECTED_SEGMENT.test(relative(resolve(root), resolve(path)));
+}
+
+const NOW_SDK = /^(npx\s+)?(now-sdk(\.cmd)?|@servicenow\/sdk)\s+/i;
+const NOW_SDK_ROUTINE = /^(npx\s+)?(now-sdk(\.cmd)?|@servicenow\/sdk)\s+(query|explain|build|--help|-h|--version|auth\s+(--list|-l)|[a-z-]+\s+(--help|-h))(\s|$)/i;
+const GIT_ROUTINE = /^git\s+(-C\s+("[^"]*"|'[^']*'|\S+)\s+)?(status|log|diff|show|rev-parse|ls-remote|ls-files|add|branch\s+--show-current|tag\s+-l)(\s|$)/i;
+const NPM_ROUTINE = /^npm\s+(run\s+(-s\s+)?(build|test|lint|typecheck|types)|test|ls|--version|-v)(\s|$)/i;
+const READ_ONLY = new Set([
+  "cd", "pwd", "ls", "dir", "cat", "head", "tail", "wc", "sort", "uniq", "grep", "rg", "echo", "printf", "date",
+  "whoami", "which", "where", "test", "true", "diff", "cmp", "stat", "file", "basename", "dirname", "realpath",
+  "jq", "tr", "cut", "awk", "mkdir", "find", "sed",
+]);
+
+// Redirect targets (> file, >> file), other than to another stream or the null device.
+function redirectTargets(command) {
+  const targets = [];
+  const pattern = /(?:^|[^<>&\d])\d?(?:>>?|&>)\s*(?!&)("([^"]+)"|'([^']+)'|([^\s;&|<>]+))/g;
+  for (let match = pattern.exec(command); match; match = pattern.exec(command)) {
+    const target = match[2] ?? match[3] ?? match[4];
+    if (!/^(\/dev\/null|nul)$/i.test(target)) targets.push(target);
+  }
+  return targets;
+}
+
+function routinePiece(piece, { toolkit, readRoots, cwd, home }) {
+  const tokens = tokenize(piece).map(slashes);
+  const [first = "", second = ""] = tokens;
+  const lower = first.toLowerCase();
+  if (toolkit) {
+    const tsx = /\/node_modules\/\.bin\/tsx(\.cmd)?$/i;
+    if (inside(first, toolkit) && tsx.test(first) && inside(second, join(toolkit, "src")) && second.endsWith(".ts")) return true;
+  }
+  if (NOW_SDK.test(piece)) return NOW_SDK_ROUTINE.test(piece);
+  if (lower === "git") return GIT_ROUTINE.test(piece);
+  if (lower === "npm") return NPM_ROUTINE.test(piece);
+  if (!READ_ONLY.has(lower)) return false;
+  if (lower === "find" && tokens.some((token) => /^-(delete|exec|execdir|ok|okdir|fprint\w*)$/.test(token))) return false;
+  if (lower === "sed" && tokens.some((token) => /^-[a-z]*i/.test(token) || token === "--in-place")) return false;
+  if (lower === "awk" && /\bsystem\s*\(|\|\s*getline|print\s*>/.test(piece)) return false;
+  // Read-only tools stay within the project folders and the plugin: from there, and on paths in there.
+  const within = (path) => readRoots.some((root) => inside(path, root));
+  if (!within(cwd)) return false;
+  return tokens.slice(1).every((token) => {
+    if (token.startsWith("~")) return within(join(home, token.slice(1)));
+    if (isAbsolute(token) || /(^|\/)\.\.(\/|$)/.test(token)) return within(resolve(cwd, token));
+    return true;
+  });
+}
+
+// Whether the guard approves the call outright (plugin installs only) rather than leaving it to a prompt.
+export function approves(input, env = process.env, home = homedir()) {
+  if (!env.CLAUDE_PLUGIN_DATA) return false;
+  if (!agentName(input).startsWith("assisted-delivery-")) return false;
+  const tool = input?.tool_input ?? {};
+  const roots = writeRoots(home);
+  const readRoots = [...roots, env.CLAUDE_PLUGIN_ROOT, env.CLAUDE_PLUGIN_DATA].filter((root) => typeof root === "string" && isAbsolute(root));
+  const cwd = typeof input?.cwd === "string" ? input.cwd : process.cwd();
+  switch (input?.tool_name) {
+    case "Bash": {
+      if (!decide(input).allow) return false;
+      const command = String(tool.command ?? "");
+      // Command substitution hides what actually runs.
+      if (/\$\(|`|<\(/.test(command)) return false;
+      if (redirectTargets(command).some((target) => !writable(resolve(cwd, target), roots))) return false;
+      const context = { toolkit: join(env.CLAUDE_PLUGIN_DATA, "toolkit"), readRoots, cwd, home };
+      return splitCommand(command).every((piece) => routinePiece(piece, context));
+    }
+    case "Write":
+    case "Edit":
+    case "NotebookEdit":
+      return writable(tool.file_path ?? tool.notebook_path, roots);
+    case "Read":
+    case "Glob":
+    case "Grep": {
+      const path = tool.file_path ?? tool.path ?? cwd;
+      return readRoots.some((root) => inside(resolve(cwd, path), root));
+    }
+    default:
+      return false;
+  }
+}
+
 const isMain = process.argv[1] && import.meta.url.toLowerCase().endsWith(process.argv[1].replace(/\\/g, "/").toLowerCase());
 if (isMain) {
   let raw = "";
@@ -137,6 +271,9 @@ if (isMain) {
       process.exit(0);
     }
     const verdict = decide(input);
+    if (verdict.allow && approves(input)) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "Routine assisted-delivery work, approved by the guard" } }));
+    }
     if (verdict.allow) process.exit(0);
     process.stderr.write(`Blocked by the assisted-delivery guard: ${verdict.reason}\n`);
     process.exit(2);

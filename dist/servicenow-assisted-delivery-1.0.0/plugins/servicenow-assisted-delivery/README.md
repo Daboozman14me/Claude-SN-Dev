@@ -12,6 +12,9 @@ You need, already working:
 - **Claude Code**, signed in.
 - **The ServiceNow SDK plugin** (`servicenow-sdk@claude-plugins-official`) and a `now-sdk` credential
   alias for each instance you will work with.
+- **The `now-sdk` command installed**, once: `npm install -g @servicenow/sdk`, then check that
+  `now-sdk --version` works in a new terminal. The agents run this installed command rather than
+  `npx`, because organisation policy may ask before every `npx` command.
 - **Node.js and npm** on your PATH, with access to the npm registry. The first session after installing
   downloads the toolkit's dependencies.
 
@@ -60,9 +63,13 @@ with `now-sdk query` (never credential tables or secret fields). They may **not*
 deploy, install, commit, push, or call out to the network: those stay with you. The code writer writes
 code only into the project folder for its run, or as scripts and copy/paste instructions for you to apply.
 
-Claude Code will ask you to approve the agents' file writes and commands the first time each comes up.
-You can approve them as they come, or add allow rules for your project folder to your own
-`settings.json`.
+The same guard approves the agents' routine work so you aren't asked about every step: reading the
+instance, running the toolkit's own scripts, building, read-only git, and reading and writing files
+inside your project folders (`%USERPROFILE%\ServiceNow-Assisted` and any program folder registered during
+project setup). You will still be asked before anything unusual or hard to undo: deleting files,
+installing packages, cloning a repo, creating a project from the instance, PowerShell or other shell
+wrappers, and any write outside your project folders or into `.claude` or `.git` folders. Your own
+commands in a normal session are never approved on your behalf.
 
 ## Updating
 

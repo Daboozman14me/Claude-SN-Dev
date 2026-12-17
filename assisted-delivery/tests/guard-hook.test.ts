@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 // @ts-expect-error plain JavaScript hook, no type declarations
-import { decide } from "../hooks/guard.mjs";
+import { approves, decide } from "../hooks/guard.mjs";
 
 const call = (command: string, agent?: string) => ({
   tool_name: "Bash",
@@ -104,4 +106,90 @@ test("as a hook, a blocked command exits 2 with the reason and an allowed one ex
   assert.match(blocked.stderr, /Blocked by the assisted-delivery guard: assisted-delivery-code-writer may not run now-sdk exec/);
   assert.equal(run(call("git status")).status, 0);
   assert.equal(spawnSync(process.execPath, [hook], { input: "not json", encoding: "utf8" }).status, 0, "bad input never blocks the user");
+});
+
+// A recipient's machine: a plugin install, the default workspace, and one registered program elsewhere.
+function pluginMachine() {
+  const home = mkdtempSync(join(tmpdir(), "guard-home-"));
+  const program = join(mkdtempSync(join(tmpdir(), "guard-program-")), "acme");
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  const registry = { programs: [{ alias: "acme", location: program, localRoot: program }, { alias: "wide", location: home }, { alias: "sp", location: "https://contoso.sharepoint.com/x" }] };
+  writeFileSync(join(home, ".claude", "assisted-delivery-programs.json"), JSON.stringify(registry));
+  const data = join(home, ".claude", "plugins", "data", "servicenow-assisted-delivery-assisted-delivery");
+  const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: join(home, ".claude", "plugins", "cache", "m", "p", "1.0.0") };
+  const workspace = join(home, "ServiceNow-Assisted");
+  const tsx = `"${join(data, "toolkit", "node_modules", ".bin", "tsx.cmd")}"`;
+  const script = (name: string) => `"${join(data, "toolkit", "src", name).replace(/\\/g, "/")}"`;
+  const agent = "servicenow-assisted-delivery:assisted-delivery-code-writer";
+  const bash = (command: string, cwd = workspace, who = agent) => approves({ tool_name: "Bash", tool_input: { command }, agent_type: who, cwd }, env, home);
+  const file = (tool_name: string, file_path: string, who = agent) => approves({ tool_name, tool_input: { file_path }, agent_type: who, cwd: workspace }, env, home);
+  return { home, program, env, workspace, tsx, script, agent, bash, file };
+}
+
+test("outside a plugin install the guard never approves, so the owner's own setup is unchanged", () => {
+  const { home, workspace } = pluginMachine();
+  const input = { tool_name: "Bash", tool_input: { command: "git status" }, agent_type: "assisted-delivery-code-writer", cwd: workspace };
+  assert.equal(approves(input, {}, home), false);
+});
+
+test("in a plugin install, an agent's routine commands are approved", () => {
+  const { bash, tsx, script, program } = pluginMachine();
+  assert.equal(bash(`${tsx} ${script("render-report-html.ts")} "${join(program, "app", "report.json")}"`), true, "toolkit script");
+  assert.equal(bash("npx now-sdk query sys_app -f name,scope -q active=true"), true, "instance read");
+  assert.equal(bash("now-sdk explain fluent-language --list --format=raw"), true, "SDK docs");
+  assert.equal(bash("cd app && npm run build 2>&1"), true, "build");
+  assert.equal(bash('git -C "app" status --porcelain && git diff'), true, "read-only git");
+  assert.equal(bash("ls -la && cat package.json | head -20"), true, "read-only tools in the workspace");
+  assert.equal(bash(`echo done > "${join(program, "app", "log.txt")}"`, program), true, "redirect inside a project folder");
+});
+
+test("in a plugin install, the main session, other agents, and blocked commands are never approved", () => {
+  const { bash, agent } = pluginMachine();
+  assert.equal(bash("git status", undefined, ""), false, "the person's own session");
+  assert.equal(bash("git status", undefined, "some-other-agent"), false);
+  assert.equal(bash("git push", undefined, agent), false, "blocked by the guard");
+  assert.equal(bash("npx now-sdk install --auth dev"), false, "instance write");
+});
+
+test("in a plugin install, unusual or hard-to-undo commands still prompt", () => {
+  const { bash, home } = pluginMachine();
+  for (const command of [
+    "rm -rf app", "Remove-Item -Recurse app", "npm install", "npm run deploy", "npx some-package", "git clone https://x/y.git app",
+    "git checkout -- .", "now-sdk init --from abc --auth dev", "now-sdk download", "powershell -Command Get-Date", "bash -c 'ls'",
+    "node -e \"require('fs')\"", "echo $(whoami)", "find . -delete", "sed -i s/a/b/ file", "cat ~/.ssh/id_rsa",
+    `cat "${join(home, ".claude", "settings.json")}"`, "cat ../../secrets.txt", `echo x > "${join(home, "elsewhere.txt")}"`,
+  ]) {
+    assert.equal(bash(command), false, command);
+  }
+  assert.equal(bash("ls", home), false, "read-only tools outside the project folders");
+});
+
+test("in a plugin install, file tools are approved only inside the project folders, never in Claude or git settings", () => {
+  const { file, workspace, program, home, env } = pluginMachine();
+  assert.equal(file("Write", join(workspace, "acme", "app", "stories", "story-draft-v001.json")), true);
+  assert.equal(file("Edit", join(program, "app", "src", "fluent", "rules.now.ts")), true);
+  assert.equal(file("Read", join(env.CLAUDE_PLUGIN_ROOT, "docs", "document-layout.md")), true, "plugin docs");
+  assert.equal(file("Write", join(env.CLAUDE_PLUGIN_ROOT, "hooks", "guard.mjs")), false, "the plugin itself");
+  assert.equal(file("Write", join(program, "app", ".claude", "settings.json")), false, "project Claude settings");
+  assert.equal(file("Write", join(program, "app", ".git", "hooks", "pre-commit")), false, "git internals");
+  assert.equal(file("Write", join(home, ".claude", "assisted-delivery-programs.json")), false, "the registry");
+  assert.equal(file("Write", join(home, "Documents", "x.txt")), false, "a registry entry for the whole home folder is ignored");
+  assert.equal(file("Read", join(home, ".ssh", "id_rsa")), false);
+});
+
+test("the hook prints an allow decision for approved calls and stays silent otherwise", () => {
+  const { env, home, workspace, agent } = pluginMachine();
+  const hook = join(dirname(fileURLToPath(import.meta.url)), "..", "hooks", "guard.mjs");
+  const run = (command: string) =>
+    spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, agent_type: agent, cwd: workspace }),
+      encoding: "utf8",
+      env: { ...process.env, ...env, USERPROFILE: home, HOME: home },
+    });
+  const approved = run("git status");
+  assert.equal(approved.status, 0);
+  assert.equal(JSON.parse(approved.stdout).hookSpecificOutput.permissionDecision, "allow");
+  const prompted = run("npm install");
+  assert.equal(prompted.status, 0);
+  assert.equal(prompted.stdout, "");
 });

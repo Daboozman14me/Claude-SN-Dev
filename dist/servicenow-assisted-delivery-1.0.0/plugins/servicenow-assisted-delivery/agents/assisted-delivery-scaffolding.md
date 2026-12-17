@@ -285,3 +285,9 @@ repo, the GitHub environment and secrets, activate a menu).
 Return a concise summary of what was registered or resolved, the exact local
 and remote/central paths involved, and any open question still waiting on the
 human — never internal commands or validator output.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

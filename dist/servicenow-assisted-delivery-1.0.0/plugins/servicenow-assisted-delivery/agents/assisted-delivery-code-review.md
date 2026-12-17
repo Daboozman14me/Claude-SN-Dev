@@ -351,3 +351,9 @@ finding counts by severity and category, the three to five most important
 findings in one line each, prior-finding resolutions for a re-review, how
 many instance checks were confirmed/refuted/not checked, and any
 limitations.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

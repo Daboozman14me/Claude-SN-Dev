@@ -14,7 +14,7 @@ rules this workflow needs already built into the launch prompt.
 1. Take the application name/scope the user gave (e.g. "Book Conference Room").
 2. Query `sys_scope` to resolve it to its real identity:
    ```
-   npx @servicenow/sdk query sys_scope -q "nameLIKE<input>^ORscopeLIKE<input>" -f "name,scope,sys_id,short_description" -o json
+   now-sdk query sys_scope -q "nameLIKE<input>^ORscopeLIKE<input>" -f "name,scope,sys_id,short_description" -o json
    ```
    - Exactly one record must match. If zero or multiple, STOP and show the user what was
      found — do not guess.
@@ -56,3 +56,9 @@ way on a prior run of this exact workflow:
 Summarize on screen: output file paths, the artifact-count table, key current-state
 findings, and any defect/limitation the agent surfaced. Do not re-fetch or duplicate the
 agent's evidence gathering yourself — relay its findings.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

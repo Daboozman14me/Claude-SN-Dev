@@ -437,3 +437,9 @@ test-planning request.
   right specialist or ask the user — never guess.
 - Return concise specialist results and artifact paths without exposing
   internal commands or routing mechanics.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

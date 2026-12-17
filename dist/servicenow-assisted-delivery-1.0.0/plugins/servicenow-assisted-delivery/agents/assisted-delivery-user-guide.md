@@ -136,3 +136,9 @@ until it passes:
 Return the artifact paths, the validator result, the section count per part,
 how each implemented story is accounted for, the screenshot placeholders a
 person should fill, known limitations, and any questions.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

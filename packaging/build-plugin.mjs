@@ -26,9 +26,22 @@ const OWNER_DOCS = new Set(["octane-integration-design.md", "settings-permission
 // (~/.claude/assisted-delivery-programs.json is the user's own project registry and stays where it is.)
 const TOOLKIT_PATH = /(\$HOME|~)\/\.claude\/assisted-delivery(?![\w-])/g;
 
+// Organisation policy may always ask before any npx command, and a hook approval cannot override an ask
+// rule, so the packaged agents run the installed now-sdk (same commands and options) instead.
+const NPX_SDK = /\bnpx\s+(@servicenow\/sdk|now-sdk)\b/g;
+const SDK_NOTE = [
+  "",
+  "## Running the ServiceNow SDK",
+  "",
+  "Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or",
+  "`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill",
+  "shows npx. The subcommands and options are the same.",
+  "",
+].join("\n");
+
 // Plugin agents and skills are registered as plugin:name, and the Agent tool does not resolve bare names.
 export function rewriteMarkdown(text, { agents, skills }) {
-  let out = text.replace(TOOLKIT_PATH, TOOLKIT);
+  let out = text.replace(TOOLKIT_PATH, TOOLKIT).replace(NPX_SDK, "now-sdk");
   out = out.replace(/`docs\//g, "`${CLAUDE_PLUGIN_ROOT}/docs/");
   out = out.replace(
     "using its exact name as `subagent_type`.",
@@ -47,7 +60,10 @@ export function rewriteMarkdown(text, { agents, skills }) {
     })
     .join("\n");
   // Plugin agents ignore permissionMode, so do not claim it in the packaged copy.
-  return out.replace(/^permissionMode:.*\r?\n/m, "");
+  out = out.replace(/^permissionMode:.*\r?\n/m, "");
+  // Agents that use the SDK (directly or through its skill) get the run-it-installed rule.
+  if (/^name:/m.test(out) && /now-sdk|servicenow-sdk:/.test(out)) out = `${out.replace(/\s*$/, "\n")}${SDK_NOTE}`;
+  return out;
 }
 
 // What a rewrite must not leave behind; the build fails rather than ship any of these.
@@ -58,6 +74,7 @@ export function leftovers(text, file) {
     if (TOOLKIT_PATH.test(line)) problems.push(`${where} still calls the toolkit at ~/.claude/assisted-delivery`);
     TOOLKIT_PATH.lastIndex = 0;
     if (/C:[\\/]+Users[\\/]/i.test(line)) problems.push(`${where} has a path on the owner's machine`);
+    if (/\bnpx\s+(@servicenow\/sdk|now-sdk)\b/.test(line) && !line.includes("never as `npx")) problems.push(`${where} runs the SDK through npx`);
     if (/subagent_type/.test(line) && /`assisted-delivery-[\w-]+`/.test(line) && !line.includes(PREFIX)) {
       problems.push(`${where} names a specialist for the Agent tool without the ${PREFIX} prefix`);
     }
@@ -81,7 +98,8 @@ export function hashFiles(dir) {
 const HOOKS = {
   hooks: {
     SessionStart: [{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/install-toolkit.mjs"', timeout: 600 }] }],
-    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"' }] }],
+    // The guard blocks risky shell commands and approves agents' routine work, including file tools.
+    PreToolUse: [{ matcher: "Bash|Write|Edit|NotebookEdit|Read|Glob|Grep", hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"' }] }],
   },
 };
 

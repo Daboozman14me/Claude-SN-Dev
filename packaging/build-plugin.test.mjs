@@ -40,10 +40,18 @@ test("specialists named for the Agent tool and local skills get the plugin prefi
 
 test("the build refuses to ship owner paths, unconverted toolkit calls, or bare specialist names", () => {
   const problems = leftovers(
-    ['"$HOME/.claude/assisted-delivery/src/x.ts"', "C:\\Users\\someone\\file", "set subagent_type to `assisted-delivery-research`"].join("\n"),
+    ['"$HOME/.claude/assisted-delivery/src/x.ts"', "C:\\Users\\someone\\file", "set subagent_type to `assisted-delivery-research`", "npx @servicenow/sdk query"].join("\n"),
     "a.md",
   );
-  assert.equal(problems.length, 3);
+  assert.equal(problems.length, 4);
+});
+
+test("SDK calls use the installed now-sdk, and agents that use the SDK are told so", () => {
+  const agent = rewriteMarkdown("---\nname: x\nskills: servicenow-sdk:now-sdk\n---\nRun `npx @servicenow/sdk query sys_app` or `npx now-sdk explain`.\n", names);
+  assert.match(agent, /Run `now-sdk query sys_app` or `now-sdk explain`\./);
+  assert.match(agent, /## Running the ServiceNow SDK/);
+  assert.deepEqual(leftovers(agent, "x.md"), []);
+  assert.doesNotMatch(rewriteMarkdown("---\nname: y\n---\nWorks from documents only.\n", names), /Running the ServiceNow SDK/);
 });
 
 test("the toolkit installs once and again only when the packaged toolkit changes", () => {

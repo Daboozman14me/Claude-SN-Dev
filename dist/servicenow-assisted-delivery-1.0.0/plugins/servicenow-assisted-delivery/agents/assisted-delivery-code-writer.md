@@ -484,3 +484,9 @@ finding outcomes, the build result (Fluent), and any limitations or
 decisions the user needs to make. A completed run is reviewed automatically
 afterwards by `assisted-delivery-code-review`, which composes the Completion
 Report the user decides from — do not review your own work.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

@@ -190,3 +190,9 @@ changes nothing. Then ask them to say when it is done, so verify mode can run.
 Return the artifact paths, the import file path(s), the validator result, the
 record counts by table, the story counts by state, any precheck conflicts or
 questions, and the import steps for the owner.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.

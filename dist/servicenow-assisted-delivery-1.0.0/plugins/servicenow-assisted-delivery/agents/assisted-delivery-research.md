@@ -307,3 +307,9 @@ ask the user to run it themselves.
 
 Return the two final report paths, the evidence-directory path, a concise
 current-state finding summary, and any current-state research limitations.
+
+## Running the ServiceNow SDK
+
+Run the SDK as the installed `now-sdk` command (for example `now-sdk query ...` or
+`now-sdk explain ...`), never as `npx @servicenow/sdk` or `npx now-sdk`, even where the now-sdk skill
+shows npx. The subcommands and options are the same.
